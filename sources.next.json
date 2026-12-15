@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "sdk": "9065dcb72644c43a1c48e6750da0465c6b834260",
+  "git": {
+    "tag": "v2.56.1.windows.2",
+    "commit": "730154c22e58a84361cf27e1c3a7fdfaee756f69",
+    "archive": "310c255ceb79c9af531d914682b43698c13bf4dd68835169d3c587d1e071bf2e",
+    "patches": [
+      {
+        "path": "current/0001-appcontainer.patch",
+        "sha256": "4a7e6d0d415458738c31256a5c192269e721824d6fcf2d8bd629aec786fb54b9"
+      },
+      {
+        "path": "current/0002-inherited-stdio.patch",
+        "sha256": "8ba71116ed005d15fcec7d49319edd9bc842a7fd2cb2593f0cbdb1d698548dd8"
+      }
+    ]
+  },
+  "msys2": {
+    "commit": "3ea636aaa3f77c1abebd76ba2c28f529f4637169",
+    "archive": "155131ce77d7a0c463971e729139096d1d08c46f8254f8863b800fbae830c292",
+    "patches": [
+      {
+        "path": "current/0001-appcontainer.patch",
+        "sha256": "ce0f07f14d4d5ada9a1dec66769295f136898f82fffda9ad289deeb13a3e717b"
+      }
+    ]
+  },
+  "curl": {
+    "version": "8.24.0",
+    "sha256": "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174"
+  }
+}

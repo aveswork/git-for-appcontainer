@@ -1,0 +1,105 @@
+# Git for Windows in AppContainer
+
+Build a Windows x64 Git overlay with AppContainer support. The build combines
+[Git for Windows](https://github.com/git-for-windows/git),
+[its MSYS2 runtime](https://github.com/git-for-windows/msys2-runtime)
+and [curl](https://github.com/curl/curl). A single Git fork would cover only
+one of these sources. This repository keeps their revisions and patches together.
+
+The output includes the Git programs, the MSYS2 runtime DLL, curl and the
+corresponding helper libraries. Bring a compatible Windows shell distribution
+and your own launcher. This project does not install Git system-wide, supply
+a complete PortableGit tree, sign binaries or publish a release.
+
+## Build with GitHub Actions
+
+Open **Actions → Build and test → Run workflow**. Select a source track and
+enable **Retain the tested overlay and source archives** if you need the files.
+The job uses a fresh GitHub-hosted Windows runner. It has read-only repository
+access and needs no custom secrets. Download the artifact from the run page
+within 14 days. Without retention the job only reports the test results and hashes.
+
+| Track | Local command | Input |
+| --- | --- | --- |
+| Locked | `python build.py` | Pinned baseline in [sources.lock.json](sources.lock.json) |
+| Candidate | `python build.py --next` | Pinned upgrade in [sources.next.json](sources.next.json) |
+| Latest | `python build.py --latest` | New upstream revisions with the candidate patch series |
+
+Latest resolves stable Git for Windows and curl releases plus the current
+`main` commit from the Git for Windows MSYS2 runtime fork. That last input
+is a development revision. The SDK stays pinned. A patch conflict, unexpected
+digest, untrusted package or failed runtime test stops the job. Latest does
+not modify either checked-in lock file.
+
+## Build locally
+
+Use Windows x64, Git, Python 3.10 or later and a short, writable directory
+on a local drive. Use a standard account on an isolated build machine.
+Review changes before building an upstream revision. The recipes execute
+third-party build scripts. Do not use a runner with signing keys or deployment
+credentials.
+
+```powershell
+git clone https://github.com/aveswork/git-for-appcontainer.git C:\src\git-ac
+cd C:\src\git-ac
+python build.py --latest
+```
+
+The first build fetches the pinned [Git SDK](https://github.com/git-for-windows/git-sdk-64)
+under `.work`. It installs missing build dependencies from that SDK's signed
+package database and verifies the package inventory. Later builds reuse those
+downloads. To reuse a trusted and already provisioned SDK, add
+`--sdk C:\path\to\git-sdk-64`. The build never upgrades a supplied SDK.
+Git uses the upstream C implementation with `NO_RUST=YesPlease`.
+
+On macOS, Linux or Windows, run these checks without compiling Windows binaries.
+
+```sh
+python3 -m unittest discover -s tests -v
+python3 build.py --check
+python3 build.py --latest --check
+```
+
+Source checks verify the Git commit IDs, archive hashes and ordered patches.
+They use a temporary index and leave the working tree untouched. The resolved
+input file is written to `.work/checked-inputs.json`. A successful source check
+does not prove the binaries run.
+
+## What gets tested
+
+The Windows build checks Git's reported version, makes a local commit, checks
+the repository, clones it, reads a path containing spaces and checks curl's
+OpenSSL backend. A shell pipeline runs with the rebuilt MSYS2 DLL. A separate
+test creates a disposable AppContainer without network capabilities, verifies
+the child token and runs Git against a read-only fixture. An MSYS2 test client
+exchanges bytes across a pipe with a forked child in the same container.
+The fixture and temporary profile are removed after the test.
+
+The Git patches handle path resolution and valid inherited standard handles.
+The runtime patches cover shared objects, private pipes and restricted identities.
+No application sandbox policy is installed here. A consuming application should
+test its own launcher, shell binaries, ACLs and network policy before upgrading.
+
+## Keep a tested build
+
+Each successful build writes a new directory under `dist`.
+
+| File | Purpose |
+| --- | --- |
+| `git-appcontainer-windows-x64.zip` | Overlay with `mingw64/` and `usr/` paths |
+| `manifest.json` | Version, input identities and per-file SHA-256 digests |
+| `sources.lock.json` | Exact inputs resolved for this build |
+| `sources.zip` | Upstream Git, MSYS2 and curl archives, patches, recipes, tools and notices |
+| `SHA256SUMS` | Digests of the other four files |
+
+Review the candidate, keep the source bundle and inspect the dependency notices
+before distributing binaries. The source bundle contains the three upstream
+source archives. It does not include the SDK or the source of every prebuilt
+SDK dependency. See [licensing](LICENSE.md).
+
+For a long-lived release, attach all five files to a reviewed version tag on
+this repository. Store the tag and the expected archive digest in the consuming
+project. Verify that digest before extraction. Update both together after
+testing an upgrade. To roll back, select the previous reviewed pair.
+
+The workflow has no schedule and never publishes or changes a consumer.

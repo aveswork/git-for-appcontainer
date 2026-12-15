@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.patch -text diff -whitespace
+LICENSES/** -text diff -whitespace
+recipes/build-packages.txt text eol=lf
+*.sh text eol=lf

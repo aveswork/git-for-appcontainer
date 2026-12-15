@@ -1,0 +1,169 @@
+diff --git a/compat/mingw.c b/compat/mingw.c
+index 4c94e35eeb7c3232d7c4cc6322558c2d51521e12..15080f9807cbfad92dddfa569bbd10eb7a6eb8ad 100644
+--- a/compat/mingw.c
++++ b/compat/mingw.c
+@@ -1902,6 +1902,81 @@ struct tm *localtime_r(const time_t *timep, struct tm *result)
+ }
+ #endif
+ 
++/* Aves: a lowbox can access its workspace without access to Mount Manager
++ * or ancestor enumeration. Never replace normalization with the input string. */
++int mingw_is_appcontainer(void)
++{
++	HANDLE token;
++	DWORD value = 0, length;
++	BOOL ok;
++	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
++		return 0;
++	ok = GetTokenInformation(token, TokenIsAppContainer, &value,
++				sizeof(value), &length);
++	CloseHandle(token);
++	return ok && value;
++}
++
++static DWORD aves_final_path(HANDLE handle, const wchar_t *hint,
++			    wchar_t *output, DWORD capacity)
++{
++	wchar_t hint_copy[MAX_LONG_PATH], full[MAX_LONG_PATH], canonical[MAX_LONG_PATH];
++	DWORD result, original_error;
++	size_t hint_length = wcsnlen(hint, ARRAY_SIZE(hint_copy));
++	if (hint_length == ARRAY_SIZE(hint_copy)) {
++		SetLastError(ERROR_FILENAME_EXCED_RANGE);
++		return 0;
++	}
++	memcpy(hint_copy, hint, (hint_length + 1) * sizeof(wchar_t));
++	result = GetFinalPathNameByHandleW(handle, output, capacity, 0);
++	original_error = GetLastError();
++	FILE_ID_INFO original_id, candidate_id;
++	HANDLE candidate;
++	BOOL same;
++
++	if (result || original_error != ERROR_ACCESS_DENIED ||
++	    !mingw_is_appcontainer())
++		return result;
++	result = GetFullPathNameW(hint_copy, ARRAY_SIZE(full), full, NULL);
++	if (!result || result >= ARRAY_SIZE(full) ||
++	    !((full[0] >= L'A' && full[0] <= L'Z') ||
++	      (full[0] >= L'a' && full[0] <= L'z')) ||
++	    full[1] != L':' || full[2] != L'\\')
++		goto failed;
++	if (!GetFileInformationByHandleEx(handle, FileIdInfo, &original_id,
++					 sizeof(original_id)))
++		goto failed;
++	result = GetFinalPathNameByHandleW(handle, canonical + 6,
++			ARRAY_SIZE(canonical) - 6, VOLUME_NAME_NONE);
++	if (!result || result >= ARRAY_SIZE(canonical) - 6 ||
++	    canonical[6] != L'\\')
++		goto failed;
++	memcpy(canonical, L"\\\\?\\", 4 * sizeof(wchar_t));
++	canonical[4] = full[0];
++	canonical[5] = L':';
++	candidate = CreateFileW(canonical, 0,
++		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++		NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
++	if (candidate == INVALID_HANDLE_VALUE)
++		goto failed;
++	same = GetFileInformationByHandleEx(candidate, FileIdInfo, &candidate_id,
++					   sizeof(candidate_id)) &&
++		original_id.VolumeSerialNumber == candidate_id.VolumeSerialNumber &&
++		!memcmp(&original_id.FileId, &candidate_id.FileId,
++			 sizeof(original_id.FileId));
++	CloseHandle(candidate);
++	if (!same)
++		goto failed;
++	result += 6;
++	if (result >= capacity)
++		return result + 1;
++	memcpy(output, canonical, (result + 1) * sizeof(wchar_t));
++	return result;
++failed:
++	SetLastError(original_error);
++	return 0;
++}
++
+ char *mingw_strbuf_realpath(struct strbuf *resolved, const char *path)
+ {
+ 	wchar_t wpath[MAX_LONG_PATH];
+@@ -1957,7 +2032,7 @@ realpath_failed:
+ 		return NULL;
+ 	}
+ 
+-	ret = GetFinalPathNameByHandleW(h, wpath, ARRAY_SIZE(wpath), 0);
++	ret = aves_final_path(h, wpath, wpath, ARRAY_SIZE(wpath));
+ 	CloseHandle(h);
+ 	if (!ret || ret >= ARRAY_SIZE(wpath))
+ 		goto realpath_failed;
+@@ -1994,7 +2069,7 @@ char *mingw_getcwd(char *pointer, int len)
+ 			  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+ 			  OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+ 	if (hnd != INVALID_HANDLE_VALUE) {
+-		ret = GetFinalPathNameByHandleW(hnd, wpointer, ARRAY_SIZE(wpointer), 0);
++		ret = aves_final_path(hnd, cwd, wpointer, ARRAY_SIZE(wpointer));
+ 		CloseHandle(hnd);
+ 		if (!ret || ret >= ARRAY_SIZE(wpointer)) {
+ 			ret = GetLongPathNameW(cwd, wpointer, ARRAY_SIZE(wpointer));
+diff --git a/compat/mingw.h b/compat/mingw.h
+index 379d7f5d07916553d2e1d11f9584a34bee611734..7d87ac5fddf58cdf826cf382332e884629ee242e 100644
+--- a/compat/mingw.h
++++ b/compat/mingw.h
+@@ -297,3 +297,6 @@ int mingw_have_unix_sockets(void);
+  * Check current process is inside Windows Container.
+  */
+ int is_inside_windows_container(void);
++
++/* Aves: fixed runtime compatibility, no permission changes. */
++int mingw_is_appcontainer(void);
+diff --git a/path.c b/path.c
+index 08da7fb4278758c07046e35f88b46d35b9e4e491..65c519cb17b84b7d8f9e849fcc241edbae435a08 100644
+--- a/path.c
++++ b/path.c
+@@ -835,6 +835,29 @@ static enum scld_error safe_create_leading_directories_1(struct repository *repo
+ 	char *next_component = path + offset_1st_component(path);
+ 	enum scld_error ret = SCLD_OK;
+ 
++#ifdef GIT_WINDOWS_NATIVE
++	/* Aves: start after the nearest existing directory. AppContainer may
++	 * traverse inaccessible ancestors to an explicitly authorized workspace.
++	 * Do not mkdir/stat those ancestors just to create a child in it. */
++	if (mingw_is_appcontainer()) {
++		char *slash = path + strlen(path);
++		while (slash > next_component) {
++			struct stat st;
++			char saved;
++			if (!is_dir_sep(*--slash))
++				continue;
++			saved = *slash;
++			*slash = '\0';
++			if (!stat(path, &st) && S_ISDIR(st.st_mode)) {
++				*slash = saved;
++				next_component = slash + 1;
++				break;
++			}
++			*slash = saved;
++		}
++	}
++#endif
++
+ 	while (ret == SCLD_OK && next_component) {
+ 		struct stat st;
+ 		char *slash = next_component, slash_character;
+diff --git a/setup.c b/setup.c
+index a8ac9495b32cfff39e1d8cbfde5de56de4daefce..ab2eaf4f2fb10880029b301405b5b2e67baa6eba 100644
+--- a/setup.c
++++ b/setup.c
+@@ -1756,6 +1756,15 @@ static enum discovery_result repo_discovery_find_dir(struct strbuf *dir,
+ 			return GIT_DIR_HIT_CEILING;
+ 
+ 		strbuf_setlen(dir, offset > min_offset ?  offset : min_offset);
++#ifdef GIT_WINDOWS_NATIVE
++		/* Aves: an inaccessible ancestor is the discovery boundary, not
++		 * a reason for non-repository operations to inspect farther up. */
++		if (mingw_is_appcontainer()) {
++			struct stat parent;
++			if (stat(dir->buf, &parent) < 0 && errno == EACCES)
++				return GIT_DIR_HIT_CEILING;
++		}
++#endif
+ 		if (one_filesystem &&
+ 		    current_device != get_device_or_die(dir->buf, NULL, offset))
+ 			return GIT_DIR_HIT_MOUNT_POINT;

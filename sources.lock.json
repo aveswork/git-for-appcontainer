@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "sdk": "9065dcb72644c43a1c48e6750da0465c6b834260",
+  "git": {
+    "tag": "v2.51.2.windows.1",
+    "commit": "bd2ecbae58213046a468256b95fc4864de25bdf5",
+    "archive": "45cdb639d936be8077be7d0ecbbb49f245a5a866b3e0217e0b54c5b47fd02fdb",
+    "patches": [
+      {
+        "path": "patches/0001-appcontainer-paths.patch",
+        "sha256": "cbb815a551ab5aaa6cfce19caef7a1d256402ea70f225eb1e6d1deb35efa40eb"
+      },
+      {
+        "path": "patches/0002-inherited-stdio.patch",
+        "sha256": "230dbb1d1f992a1cc5ff3512e20dfdfae38d626ebf606f8976f6ba28d09529c8"
+      }
+    ]
+  },
+  "msys2": {
+    "commit": "270ba2980700e6e2a0813944d506eecea0f86402",
+    "archive": "fe5941a2333bc3d333c371f268b20b6cedd5a6f2faa9cab02ee6e4a9f88e0a79",
+    "patches": [
+      {
+        "path": "patches/0001-appcontainer-bootstrap.patch",
+        "sha256": "2d776c7abd77994838a2b19038dcb40fba78ca6fa6e840620322cf2d0f234256"
+      },
+      {
+        "path": "patches/0002-private-pipe-dacl.patch",
+        "sha256": "0323296f13464e893b24b69efa974d36dd61b7354d7863e547b237579569507e"
+      },
+      {
+        "path": "patches/0003-write-restricted-objects.patch",
+        "sha256": "da99f9aacc6488dbe33ce2aed65e3767b339c7a9efb2d2e7bd48d87580ccb2ba"
+      }
+    ]
+  },
+  "curl": {
+    "version": "8.22.0",
+    "sha256": "f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7"
+  }
+}

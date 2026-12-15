@@ -1,0 +1,89 @@
+"""Network-free regression tests for dependency and archive checks."""
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from tools.distribution import make_zip, tree
+from tools.sources import ROOT, digest, fetch_archive, load_lock, newest, write_json
+from tools.windows import check_plan, inventory
+
+
+class SourceChecks(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.temp = Path(tmp.name).resolve()
+
+    def test_pinned_patch_names_and_digests(self):
+        lock = load_lock(ROOT / "sources.lock.json")
+        if (ROOT / "sources.next.json").exists():
+            load_lock(ROOT / "sources.next.json")
+        for invalid in ({"path": "../external.patch"}, {"sha256": "0" * 64}):
+            edited = copy.deepcopy(lock)
+            edited["git"]["patches"][0].update(invalid)
+            file = self.temp / "pins.json"
+            write_json(file, edited)
+            with self.assertRaises(ValueError):
+                load_lock(file)
+
+    def test_rejects_corruption_even_on_a_cache_hit(self):
+        path = self.temp / "curl.tar.xz"
+        data = b"archive"
+        expected = hashlib.sha256(data).hexdigest()
+        path.write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "Corrupt"):
+            fetch_archive("https://example.invalid", expected, path)
+
+    def test_resolve_tag_to_commit_and_reject_ambiguous_downloads(self):
+        original = load_lock(ROOT / "sources.lock.json")
+        tag = "v2.99.0.windows.1"
+        ref = "refs/tags/" + tag
+        git_release = {"tag_name": tag, "draft": False, "prerelease": False}
+        asset = {"name": "curl-8.99.0.tar.xz", "digest": "sha256:" + "d" * 64}
+        curl = dict(git_release, tag_name="curl-8_99_0", assets=[asset])
+
+        def resolve():
+            replies = [json.dumps(git_release).encode(), json.dumps(curl).encode()]
+            refs = ["a" * 40 + "\t" + ref + "\n" + "b" * 40 + "\t" + ref + "^{}",
+                    "c" * 40 + "\trefs/heads/main"]
+            with patch("tools.sources.request", side_effect=replies), \
+                 patch("tools.sources.git", side_effect=refs):
+                return newest(copy.deepcopy(original))
+
+        lock = resolve()
+        self.assertEqual(lock["git"]["commit"], "b" * 40)
+        self.assertIsNone(lock["git"]["archive"])
+        self.assertEqual(lock["msys2"]["commit"], "c" * 40)
+        self.assertEqual(lock["curl"]["sha256"], "d" * 64)
+        curl["assets"].append(asset)
+        with self.assertRaises(ValueError):
+            resolve()
+
+    def test_sdk_change_is_not_an_implicit_update(self):
+        expected = inventory("example 1.2-3\n")
+        url = "https://repo.msys2.org/msys/x86_64/example-1.2-3-x86_64.pkg.tar.zst"
+        plan = "example|1.2-3|" + "a" * 64 + "|" + url
+        check_plan(plan, expected, ["example"])
+        for broken in ("", plan.replace("1.2-3", "1.2-4"), plan + "\n" + plan,
+                       plan.replace("repo.msys2.org", "other.invalid")):
+            with self.assertRaises(ValueError):
+                check_plan(broken, expected, ["example"])
+
+    def test_archive_keeps_relative_names_and_bytes(self):
+        root = self.temp / "fixture"
+        folder = root / "mingw64/bin"
+        folder.mkdir(parents=True)
+        binary = folder / "git.exe"
+        binary.write_bytes(b"not executed")
+        output = self.temp / "sample.zip"
+        make_zip(output, tree(root))
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.namelist(), ["mingw64/bin/git.exe"])
+            self.assertEqual(hashlib.sha256(archive.read("mingw64/bin/git.exe")).hexdigest(),
+                             digest(binary))

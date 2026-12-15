@@ -1,0 +1,55 @@
+name: Build and test
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Source versions
+        type: choice
+        required: true
+        default: locked
+        options:
+          - locked
+          - candidate
+          - latest
+      upload:
+        description: Retain the tested overlay and source archives for 14 days
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test source and package checks
+        shell: pwsh
+        run: python -m unittest discover -s tests -v
+      - name: Build and run Windows tests
+        shell: pwsh
+        env:
+          TRACK: ${{ inputs.track }}
+          PYTHONUTF8: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          switch ($env:TRACK) {
+            'locked'    { python -u build.py }
+            'candidate' { python -u build.py --next }
+            'latest'    { python -u build.py --latest }
+            default     { throw 'Unknown source selection' }
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content dist/*/SHA256SUMS
+      - name: Retain the verified archives
+        if: inputs.upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: git-appcontainer-windows-x64-${{ inputs.track }}
+          path: dist/*/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

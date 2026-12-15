@@ -1,0 +1,466 @@
+diff --git a/winsup/cygwin/Makefile.am b/winsup/cygwin/Makefile.am
+index 41190bd..348c294 100644
+--- a/winsup/cygwin/Makefile.am
++++ b/winsup/cygwin/Makefile.am
+@@ -612,6 +612,7 @@ $(NEW_DLL_NAME): $(LDSCRIPT) libdll.a $(VERSION_OFILES) $(LIBSERVER)\
+ 	-mno-use-libstdc-wrappers \
+ 	-Wl,--gc-sections -nostdlib -Wl,-T$(LDSCRIPT) -static \
+ 	$${SOURCE_DATE_EPOCH:+-Wl,--no-insert-timestamp} \
++	-Wl,--dynamicbase,--high-entropy-va \
+ 	-Wl,--heap=0 -Wl,--out-implib,msysdll.a -shared -o $@ \
+ 	-e @DLL_ENTRY@ $(DEF_FILE) \
+ 	-Wl,-whole-archive libdll.a -Wl,-no-whole-archive \
+diff --git a/winsup/cygwin/fhandler/pipe.cc b/winsup/cygwin/fhandler/pipe.cc
+index 11ef78c..0a3ee15 100644
+--- a/winsup/cygwin/fhandler/pipe.cc
++++ b/winsup/cygwin/fhandler/pipe.cc
+@@ -217,7 +217,8 @@ get_mtx_name (HANDLE h, const char *io, char *name)
+   if (!NT_SUCCESS (status) || !ntfn->Name.Buffer)
+     return NULL;
+   ntfn->Name.Buffer[ntfn->Name.Length / sizeof (WCHAR)] = L'\0';
+-  WCHAR *p = wcschr (ntfn->Name.Buffer, L'-');
++  WCHAR *leaf = wcsrchr (ntfn->Name.Buffer, L'\\');
++  WCHAR *p = wcschr (leaf ? leaf + 1 : ntfn->Name.Buffer, L'-');
+   if (p == NULL)
+     return NULL;
+   if (2 != swscanf (p, L"-%u-pipe-nt-0x%x", &pid, &uniq_id))
+@@ -827,8 +828,10 @@ fhandler_pipe::create (LPSECURITY_ATTRIBUTES sa_ptr, PHANDLE r, PHANDLE w,
+     psize = DEFAULT_PIPEBUFSIZE;
+ 
+   char pipename[MAX_PATH];
+-  size_t len = __small_sprintf (pipename, PIPE_INTRO "%S-",
+-				      &cygheap->installation_key);
++  size_t len = __small_sprintf (pipename, "%s%S-",
++			       aves_appcontainer ()
++			       ? "\\\\.\\pipe\\LOCAL\\msys-" : PIPE_INTRO,
++			       &cygheap->installation_key);
+   DWORD pipe_mode = PIPE_READMODE_BYTE | PIPE_REJECT_REMOTE_CLIENTS;
+   if (!name)
+     pipe_mode |= pipe_byte ? PIPE_TYPE_BYTE : PIPE_TYPE_MESSAGE;
+@@ -1054,19 +1057,36 @@ nt_create (LPSECURITY_ATTRIBUTES sa_ptr, HANDLE &r, HANDLE &w, DWORD psize,
+   r = NULL;
+   w = NULL;
+ 
+-  status = fhandler_base::npfs_handle (npfsh);
+-  if (!NT_SUCCESS (status))
+-    return status;
++  bool container = aves_appcontainer ();
++  npfsh = NULL;
++  if (!container)
++    {
++      status = fhandler_base::npfs_handle (npfsh);
++      if (!NT_SUCCESS (status))
++        return status;
++    }
+ 
+   /* Ensure that there is enough pipe buffer space for atomic writes.  */
+   if (!psize)
+     psize = DEFAULT_PIPEBUFSIZE;
+ 
+   UNICODE_STRING pipename;
+-  WCHAR pipename_buf[MAX_PATH];
+-  size_t len = __small_swprintf (pipename_buf, L"%S-%u-",
+-				 &cygheap->installation_key,
+-				 GetCurrentProcessId ());
++  WCHAR pipename_buf[1400];
++  size_t len = 0;
++  if (container)
++    {
++      WCHAR parent[1024];
++      PROCESS_SESSION_INFORMATION psi;
++      status = NtQueryInformationProcess (NtCurrentProcess (),
++        ProcessSessionInformation, &psi, sizeof psi, NULL);
++      if (!NT_SUCCESS (status))
++        return status;
++      aves_appcontainer_object_path (parent, 1024);
++      len = __small_swprintf (pipename_buf,
++        L"\\Device\\NamedPipe\\Sessions\\%d\\%W\\", psi.SessionId, parent);
++    }
++  len += __small_swprintf (pipename_buf + len, L"%S-%u-",
++                          &cygheap->installation_key, GetCurrentProcessId ());
+ 
+   access = GENERIC_READ | FILE_WRITE_ATTRIBUTES | SYNCHRONIZE;
+ 
+@@ -1077,6 +1097,7 @@ nt_create (LPSECURITY_ATTRIBUTES sa_ptr, HANDLE &r, HANDLE &w, DWORD psize,
+      Retrying will probably never be necessary, but we want
+      to be as robust as possible.  */
+   NTSTATUS err = STATUS_SUCCESS;
++  unsigned attempts = 0;
+   while (!r)
+     {
+       static volatile ULONG pipe_unique_id;
+@@ -1112,6 +1133,12 @@ nt_create (LPSECURITY_ATTRIBUTES sa_ptr, HANDLE &r, HANDLE &w, DWORD psize,
+ 	  break;
+ 	}
+ 
++      if (container && ++attempts >= 64)
++        return status;
++      if (container && status != STATUS_PIPE_BUSY
++          && status != STATUS_INSTANCE_NOT_AVAILABLE
++          && status != STATUS_PIPE_NOT_AVAILABLE)
++        return status;
+       switch (status)
+ 	{
+ 	case STATUS_PIPE_BUSY:
+diff --git a/winsup/cygwin/kernel32.cc b/winsup/cygwin/kernel32.cc
+index f07f80d..5a04300 100644
+--- a/winsup/cygwin/kernel32.cc
++++ b/winsup/cygwin/kernel32.cc
+@@ -41,7 +41,7 @@ CreateEventW (LPSECURITY_ATTRIBUTES lpEventAttributes, BOOL bManualReset,
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpEventAttributes
++			      lpEventAttributes && !aves_appcontainer ()
+ 			      ? lpEventAttributes->lpSecurityDescriptor : NULL);
+   status = NtCreateEvent (&evt, EVENT_ALL_ACCESS, &attr,
+ 			  bManualReset ? NotificationEvent
+@@ -135,7 +135,7 @@ CreateMutexW (LPSECURITY_ATTRIBUTES lpMutexAttributes, BOOL bInitialOwner,
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpMutexAttributes
++			      lpMutexAttributes && !aves_appcontainer ()
+ 			      ? lpMutexAttributes->lpSecurityDescriptor : NULL);
+   status = NtCreateMutant (&mtx, MUTEX_ALL_ACCESS, &attr, bInitialOwner);
+   if (!NT_SUCCESS (status))
+@@ -225,7 +225,7 @@ CreateSemaphoreW (LPSECURITY_ATTRIBUTES lpSemaphoreAttributes,
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpSemaphoreAttributes
++			      lpSemaphoreAttributes && !aves_appcontainer ()
+ 			      ? lpSemaphoreAttributes->lpSecurityDescriptor
+ 			      : NULL);
+   status = NtCreateSemaphore (&sem, SEMAPHORE_ALL_ACCESS, &attr,
+@@ -309,7 +309,8 @@ CreateFileMappingW (HANDLE hFile, LPSECURITY_ATTRIBUTES lpAttributes,
+   OBJECT_ATTRIBUTES attr;
+   NTSTATUS status;
+   ULONG flags = 0;
+-  ACCESS_MASK access = STANDARD_RIGHTS_REQUIRED
++  /* Container peers only need mapping rights, not ownership or ACL changes. */
++  ACCESS_MASK access = (aves_appcontainer () ? READ_CONTROL : STANDARD_RIGHTS_REQUIRED)
+ 		       | SECTION_QUERY | SECTION_MAP_READ;
+   ULONG prot = flProtect & (PAGE_NOACCESS | PAGE_READONLY | PAGE_READWRITE
+ 			    | PAGE_WRITECOPY | PAGE_EXECUTE
+@@ -336,7 +337,7 @@ CreateFileMappingW (HANDLE hFile, LPSECURITY_ATTRIBUTES lpAttributes,
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpAttributes
++			      lpAttributes && !aves_appcontainer ()
+ 			      ? lpAttributes->lpSecurityDescriptor
+ 			      : NULL);
+   if (!(attribs & (SEC_RESERVE | SEC_COMMIT)))
+diff --git a/winsup/cygwin/local_includes/security.h b/winsup/cygwin/local_includes/security.h
+index b31edfe..2dc7ddb 100644
+--- a/winsup/cygwin/local_includes/security.h
++++ b/winsup/cygwin/local_includes/security.h
+@@ -510,6 +510,10 @@ void set_cygwin_privileges (HANDLE token);
+ 
+ /* Various types of security attributes for use in Create* functions. */
+ extern SECURITY_ATTRIBUTES sec_none, sec_none_nih, sec_all, sec_all_nih;
++/* Aves AppContainer compatibility.  Identity is read from the process token,
++   never from the environment or from an application-supplied SID. */
++extern bool aves_appcontainer ();
++extern void aves_appcontainer_object_path (PWCHAR, ULONG);
+ extern SECURITY_ATTRIBUTES *__sec_user (PVOID, PSID, PSID,
+ 						  DWORD, BOOL);
+ 
+diff --git a/winsup/cygwin/mm/cygheap.cc b/winsup/cygwin/mm/cygheap.cc
+index 4a60995..13bfb1f 100644
+--- a/winsup/cygwin/mm/cygheap.cc
++++ b/winsup/cygwin/mm/cygheap.cc
+@@ -80,22 +80,82 @@ static void *_csbrk (int);
+ #define somekinda_printf malloc_printf
+ #endif
+ 
++/* Aves: high-entropy stacks can occupy the upstream fixed cygheap arena.
++   Runtime roots reserve a free high address; fork/exec use the base already
++   carried by child_info. Never disable ASLR or continue after allocation failure. */
++static uintptr_t NO_COPY aves_cygheap_low = CYGHEAP_STORAGE_LOW;
++static const SIZE_T aves_cygheap_size = CYGHEAP_STORAGE_HIGH - CYGHEAP_STORAGE_LOW;
++static const SIZE_T aves_cygheap_commit = CYGHEAP_STORAGE_INITIAL - CYGHEAP_STORAGE_LOW;
++
++static void __attribute__ ((noreturn))
++aves_cygheap_failure ()
++{
++  /* This runs under loader lock before cygheap exists; api_fatal may recurse. */
++  static const char message[] = "Aves: cannot reserve private MSYS heap\r\n";
++  DWORD written;
++  WriteFile (GetStdHandle (STD_ERROR_HANDLE), message, sizeof message - 1,
++	     &written, NULL);
++  TerminateProcess (GetCurrentProcess (), STATUS_DLL_INIT_FAILED);
++  __builtin_unreachable ();
++}
++
++/* Stay above Cygwin's mmap arena and below the Windows high mapping area.
++   MEM_TOP_DOWN alone can pick a region used by startup mappings in the child. */
++static const uintptr_t aves_cygheap_limit = 0x780000000000UL;
++
++static void *
++aves_choose_cygheap ()
++{
++  uintptr_t address = MMAP_STORAGE_HIGH;
++  while (address <= aves_cygheap_limit - aves_cygheap_size)
++    {
++      MEMORY_BASIC_INFORMATION region;
++      if (!VirtualQuery ((void *) address, &region, sizeof region))
++	break;
++      if (region.State == MEM_FREE && region.RegionSize >= aves_cygheap_size)
++	return VirtualAlloc ((void *) address, aves_cygheap_size,
++			     MEM_RESERVE, PAGE_NOACCESS);
++      uintptr_t next = (uintptr_t) region.BaseAddress + region.RegionSize;
++      if (next <= address || next > aves_cygheap_limit - aves_cygheap_size)
++	break;
++      address = roundup2 (next, wincap.allocation_granularity ());
++    }
++  return NULL;
++}
++
++static init_cygheap *
++aves_reserve_cygheap (void *requested, SIZE_T commit, bool choose_address)
++{
++  if (!commit || commit > aves_cygheap_size)
++    aves_cygheap_failure ();
++  void *base = choose_address ? aves_choose_cygheap ()
++		: VirtualAlloc (requested, aves_cygheap_size, MEM_RESERVE, PAGE_NOACCESS);
++  if (!base || (!choose_address && base != requested))
++    aves_cygheap_failure ();
++  uintptr_t address = (uintptr_t) base;
++  if (address < MMAP_STORAGE_HIGH
++      || address > aves_cygheap_limit - aves_cygheap_size)
++    aves_cygheap_failure ();
++  void *committed = VirtualAlloc (base, commit, MEM_COMMIT, PAGE_READWRITE);
++  if (committed != base)
++    aves_cygheap_failure ();
++  aves_cygheap_low = address;
++  return (init_cygheap *) base;
++}
++
+ /* Called by fork or spawn to reallocate cygwin heap */
+ void
+ cygheap_fixup_in_child (bool execed)
+ {
+-  SIZE_T commit_size = CYGHEAP_STORAGE_INITIAL - CYGHEAP_STORAGE_LOW;
+-
+-  if (child_proc_info->cygheap_max > (void *) CYGHEAP_STORAGE_INITIAL)
+-    commit_size = allocsize ((char *) child_proc_info->cygheap_max
+-                   - CYGHEAP_STORAGE_LOW);
+-  cygheap = (init_cygheap *) VirtualAlloc ((LPVOID) CYGHEAP_STORAGE_LOW,
+-					   CYGHEAP_STORAGE_HIGH
+-					   - CYGHEAP_STORAGE_LOW,
+-					   MEM_RESERVE, PAGE_NOACCESS);
+-  cygheap = (init_cygheap *) VirtualAlloc ((LPVOID) CYGHEAP_STORAGE_LOW,
+-					   commit_size, MEM_COMMIT,
+-					   PAGE_READWRITE);
++  uintptr_t base = (uintptr_t) child_proc_info->cygheap;
++  uintptr_t end = (uintptr_t) child_proc_info->cygheap_max;
++  if (base % wincap.allocation_granularity () || end < base
++      || end - base < sizeof (init_cygheap) || end - base > aves_cygheap_size)
++    aves_cygheap_failure ();
++  SIZE_T commit_size = aves_cygheap_commit;
++  if (end - base > commit_size)
++    commit_size = allocsize (end - base);
++  cygheap = aves_reserve_cygheap ((void *) base, commit_size, false);
+   if (dynamically_loaded && execed)
+     spawn_info->moreinfo->myself_pinfo = NULL;
+   cygheap_max = child_proc_info->cygheap_max;
+@@ -290,14 +350,7 @@ cygheap_init ()
+ {
+   if (cygheap == &cygheap_dummy)
+     {
+-      cygheap = (init_cygheap *) VirtualAlloc ((LPVOID) CYGHEAP_STORAGE_LOW,
+-					       CYGHEAP_STORAGE_HIGH
+-					       - CYGHEAP_STORAGE_LOW,
+-					       MEM_RESERVE, PAGE_NOACCESS);
+-      cygheap = (init_cygheap *) VirtualAlloc ((LPVOID) CYGHEAP_STORAGE_LOW,
+-					       CYGHEAP_STORAGE_INITIAL
+-					       - CYGHEAP_STORAGE_LOW,
+-					       MEM_COMMIT, PAGE_READWRITE);
++      cygheap = aves_reserve_cygheap (NULL, aves_cygheap_commit, true);
+       cygheap_max = (char *) cygheap + sizeof (*cygheap);
+       /* Default locale settings. */
+       cygheap->locale.mbtowc = __utf8_mbtowc;
+@@ -330,12 +383,12 @@ _csbrk (int sbs)
+   char *newbase = nextpage (prebrk);
+   cygheap_max = (char *) cygheap_max + sbs;
+   if (!sbs || newbase >= cygheap_max
+-      || cygheap_max <= (void *) CYGHEAP_STORAGE_INITIAL)
++      || cygheap_max <= (void *) (aves_cygheap_low + aves_cygheap_commit))
+     /* nothing to do */;
+   else
+     {
+-      if (prebrk <= (void *) CYGHEAP_STORAGE_INITIAL)
+-	newbase = (char *) CYGHEAP_STORAGE_INITIAL;
++      if (prebrk <= (void *) (aves_cygheap_low + aves_cygheap_commit))
++	newbase = (char *) (aves_cygheap_low + aves_cygheap_commit);
+ 
+       SIZE_T adjsbs = allocsize ((char *) cygheap_max - newbase);
+       if (adjsbs && !VirtualAlloc (newbase, adjsbs, MEM_COMMIT, PAGE_READWRITE))
+diff --git a/winsup/cygwin/mm/shared.cc b/winsup/cygwin/mm/shared.cc
+index 7977df3..2d92154 100644
+--- a/winsup/cygwin/mm/shared.cc
++++ b/winsup/cygwin/mm/shared.cc
+@@ -43,6 +43,28 @@ get_shared_parent_dir ()
+ 
+   if (!shared_parent_dir)
+     {
++      if (aves_appcontainer ())
++	{
++	  PROCESS_SESSION_INFORMATION psi;
++	  status = NtQueryInformationProcess (NtCurrentProcess (),
++					      ProcessSessionInformation,
++					      &psi, sizeof psi, NULL);
++	  if (!NT_SUCCESS (status))
++	    api_fatal ("Aves: cannot query object session: %y", status);
++	  WCHAR parent[1024];
++	  WCHAR name[1200];
++	  aves_appcontainer_object_path (parent, 1024);
++	  __small_swprintf (name, L"\\Sessions\\%d\\%W\\aves-%s-%S",
++			    psi.SessionId, parent,
++			    cygwin_version.shared_id, &cygheap->installation_key);
++	  RtlInitUnicodeString (&uname, name);
++	  InitializeObjectAttributes (&attr, &uname, OBJ_OPENIF, NULL, NULL);
++	  status = NtCreateDirectoryObject (&shared_parent_dir,
++					    CYG_SHARED_DIR_ACCESS, &attr);
++	  if (!NT_SUCCESS (status))
++	    api_fatal ("Aves: cannot create private MSYS namespace (%S): %y", &uname, status);
++	  return shared_parent_dir;
++	}
+       WCHAR bnoname[MAX_PATH];
+       __small_swprintf (bnoname, L"\\BaseNamedObjects\\%s%s-%S",
+ 			cygwin_version.shared_id,
+@@ -64,6 +86,8 @@ static HANDLE NO_COPY session_parent_dir;
+ HANDLE
+ get_session_parent_dir ()
+ {
++  if (aves_appcontainer ())
++    return get_shared_parent_dir ();
+   UNICODE_STRING uname;
+   OBJECT_ATTRIBUTES attr;
+   NTSTATUS status;
+@@ -282,7 +306,7 @@ shared_info::create ()
+ 					       cygwin_shared_h,
+ 					       sizeof (*cygwin_shared),
+ 					       SH_CYGWIN_SHARED,
+-					       &sec_all_nih);
++					       aves_appcontainer () ? &sec_none_nih : &sec_all_nih);
+   cygwin_shared->initialize ();
+   cygheap->shared_regions.cygwin_shared_addr = cygwin_shared;
+ }
+diff --git a/winsup/cygwin/sec/helper.cc b/winsup/cygwin/sec/helper.cc
+index 89090fc..3c527a9 100644
+--- a/winsup/cygwin/sec/helper.cc
++++ b/winsup/cygwin/sec/helper.cc
+@@ -38,6 +38,52 @@ SECURITY_ATTRIBUTES NO_COPY_RO sec_all =
+ SECURITY_ATTRIBUTES NO_COPY_RO sec_all_nih =
+ 	{ sizeof (SECURITY_ATTRIBUTES), &null_sdp, FALSE };
+ 
++bool
++aves_appcontainer ()
++{
++  static NO_COPY LONG cached = -1;
++  LONG value = InterlockedCompareExchange (&cached, -1, -1);
++  if (value >= 0)
++    return value != 0;
++  HANDLE token;
++  NTSTATUS status = NtOpenProcessToken (NtCurrentProcess (), TOKEN_QUERY,
++				       &token);
++  if (!NT_SUCCESS (status))
++    api_fatal ("Aves: cannot query process token: %y", status);
++  DWORD is_container = 0;
++  ULONG length = 0;
++  status = NtQueryInformationToken (token, TokenIsAppContainer, &is_container,
++				   sizeof is_container, &length);
++  NtClose (token);
++  if (!NT_SUCCESS (status) || length != sizeof is_container)
++    api_fatal ("Aves: cannot query AppContainer identity: %y", status);
++  InterlockedExchange (&cached, is_container != 0);
++  return is_container != 0;
++}
++
++void
++aves_appcontainer_object_path (PWCHAR path, ULONG capacity)
++{
++  typedef BOOL (WINAPI *get_path_type) (HANDLE, PSID, ULONG, PWCHAR, PULONG);
++  HMODULE kernelbase = GetModuleHandleW (L"kernelbase.dll");
++  get_path_type get_path = reinterpret_cast<get_path_type>
++    (kernelbase ? GetProcAddress (kernelbase, "GetAppContainerNamedObjectPath")
++		: NULL);
++  HANDLE token;
++  NTSTATUS status = NtOpenProcessToken (NtCurrentProcess (), TOKEN_QUERY,
++                                       &token);
++  if (!NT_SUCCESS (status))
++    api_fatal ("Aves: cannot query namespace token: %y", status);
++  ULONG length = 0;
++  BOOL result = get_path && get_path (token, NULL, capacity, path, &length);
++  DWORD error = GetLastError ();
++  NtClose (token);
++  if (!result || !length || length > capacity
++      || wcsnlen (path, capacity) == capacity
++      || wcsncmp (path, L"AppContainerNamedObjects\\S-1-15-2-", 34))
++    api_fatal ("Aves: cannot resolve AppContainer object namespace: %u", error);
++}
++
+ MKSID (well_known_null_sid, "S-1-0-0",
+        SECURITY_NULL_SID_AUTHORITY, 1, SECURITY_NULL_RID);
+ MKSID (well_known_world_sid, "S-1-1-0",
+@@ -603,6 +649,15 @@ sec_acl (PACL acl, bool original, bool admins, PSID sid1, PSID sid2, DWORD acces
+ PSECURITY_ATTRIBUTES
+ __sec_user (PVOID sa_buf, PSID sid1, PSID sid2, DWORD access2, BOOL inherit)
+ {
++  /* The host-user-only ACL excludes the restricting package SID.  Let the
++     kernel use this container token's default DACL for new private objects.
++     A NULL security descriptor is NOT a NULL DACL. */
++  if (aves_appcontainer ())
++    {
++      PSECURITY_ATTRIBUTES result = (PSECURITY_ATTRIBUTES) sa_buf;
++      *result = inherit ? sec_none : sec_none_nih;
++      return result;
++    }
+   PSECURITY_ATTRIBUTES psa = (PSECURITY_ATTRIBUTES) sa_buf;
+   PISECURITY_DESCRIPTOR psd = (PISECURITY_DESCRIPTOR)
+ 			     ((char *) sa_buf + sizeof (*psa));
+@@ -686,6 +741,8 @@ _recycler_sd (void *buf, bool users, bool dir)
+ PSECURITY_DESCRIPTOR
+ _everyone_sd (void *buf, ACCESS_MASK access)
+ {
++  if (aves_appcontainer ())
++    return NULL; /* Use the container token's default DACL. */
+   NTSTATUS status;
+   PISECURITY_DESCRIPTOR psd = (PISECURITY_DESCRIPTOR) buf;
+ 
+diff --git a/winsup/cygwin/uinfo.cc b/winsup/cygwin/uinfo.cc
+index cfef19e..e2c5973 100644
+--- a/winsup/cygwin/uinfo.cc
++++ b/winsup/cygwin/uinfo.cc
+@@ -78,6 +78,12 @@ cygheap_user::init ()
+       return;
+     }
+ 
++  /* AppContainer already supplies a package-aware default DACL.  Replacing
++     it with the host-user DACL drops the package SID; asking sec_user_nih for
++     a default descriptor and then dereferencing it is also invalid. */
++  if (aves_appcontainer ())
++    return;
++
+   /* Set token owner to the same value as token user */
+   status = NtSetInformationToken (hProcToken, TokenOwner, &effec_cygsid,
+ 				  sizeof (cygsid));
+diff --git a/winsup/cygwin/wincap.cc b/winsup/cygwin/wincap.cc
+index a9a7aea..a8eb14a 100644
+--- a/winsup/cygwin/wincap.cc
++++ b/winsup/cygwin/wincap.cc
+@@ -243,7 +243,10 @@ static const wincaps wincap_11 = {
+   },
+ };
+ 
+-wincapc wincap __attribute__((section (".cygwin_dll_common"), shared));
++/* caps contains an absolute address in this image.  AppContainer can relocate
++   separate image lifetimes differently; never cache that pointer across
++   processes or copy it from the parent during fork. */
++wincapc NO_COPY wincap;
+ 
+ extern IMAGE_DOS_HEADER
+ __image_base__;

@@ -1,0 +1,32 @@
+diff --git a/setup.c b/setup.c
+index ab2eaf4f2fb10880029b301405b5b2e67baa6eba..5e1cca146c77dc40bdde73b0570bf43e189ac2e3 100644
+--- a/setup.c
++++ b/setup.c
+@@ -2258,7 +2258,26 @@ const char *resolve_gitdir_gently(const char *suspect, int *return_error_code)
+ /* if any standard file descriptor is missing open it to /dev/null */
+ void sanitize_stdfds(void)
+ {
+-	int fd = xopen("/dev/null", O_RDWR);
++	int fd;
++#ifdef GIT_WINDOWS_NATIVE
++	/*
++	 * An AppContainer can have all three handles supplied by the parent
++	 * but no access to the NUL device. Only open a replacement if a
++	 * descriptor actually needs one. Keep the normal error on failure.
++	 */
++	if (mingw_is_appcontainer()) {
++		DWORD flags;
++		for (fd = 0; fd < 3; fd++) {
++			intptr_t handle = _get_osfhandle(fd);
++			if (handle == -1 || handle == -2 || !handle ||
++			    !GetHandleInformation((HANDLE)handle, &flags))
++				break;
++		}
++		if (fd == 3)
++			return;
++	}
++#endif
++	fd = xopen("/dev/null", O_RDWR);
+ 	while (fd < 2)
+ 		fd = xdup(fd);
+ 	if (fd > 2)

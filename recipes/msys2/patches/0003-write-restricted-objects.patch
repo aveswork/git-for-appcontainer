@@ -1,0 +1,293 @@
+diff --git a/winsup/cygwin/fhandler/pipe.cc b/winsup/cygwin/fhandler/pipe.cc
+--- a/winsup/cygwin/fhandler/pipe.cc
++++ b/winsup/cygwin/fhandler/pipe.cc
+@@ -822,7 +822,7 @@
+ public:
+   LPSECURITY_ATTRIBUTES get (LPSECURITY_ATTRIBUTES original)
+   {
+-    if (!aves_appcontainer ())
++    if (!aves_private_objects ())
+       return original;
+     HANDLE token;
+     NTSTATUS status = NtOpenProcessToken (NtCurrentProcess (), TOKEN_QUERY,
+@@ -875,10 +875,15 @@
+     psize = DEFAULT_PIPEBUFSIZE;
+ 
+   char pipename[MAX_PATH];
+-  size_t len = __small_sprintf (pipename, "%s%S-",
+-			       aves_appcontainer ()
+-			       ? "\\\\.\\pipe\\LOCAL\\msys-" : PIPE_INTRO,
+-			       &cygheap->installation_key);
++  size_t len;
++  if (!aves_appcontainer () && aves_guarded_identity ())
++    len = __small_sprintf (pipename, "\\\\.\\pipe\\aves_%W_%S-",
++                          aves_guarded_identity (), &cygheap->installation_key);
++  else
++    len = __small_sprintf (pipename, "%s%S-",
++                          aves_appcontainer ()
++                          ? "\\\\.\\pipe\\LOCAL\\msys-" : PIPE_INTRO,
++                          &cygheap->installation_key);
+   DWORD pipe_mode = PIPE_READMODE_BYTE | PIPE_REJECT_REMOTE_CLIENTS;
+   if (!name)
+     pipe_mode |= pipe_byte ? PIPE_TYPE_BYTE : PIPE_TYPE_MESSAGE;
+@@ -900,6 +905,7 @@
+      Retrying will probably never be necessary, but we want
+      to be as robust as possible.  */
+   DWORD err = 0;
++  unsigned attempts = 0;
+   while (r && !*r)
+     {
+       static volatile ULONG pipe_unique_id;
+@@ -940,6 +946,8 @@
+ 	}
+ 
+       err = GetLastError ();
++      if (aves_private_objects () && (++attempts >= 64 || err == ERROR_ACCESS_DENIED))
++        break;
+       switch (err)
+ 	{
+ 	case ERROR_PIPE_BUSY:
+@@ -1107,8 +1115,9 @@
+   w = NULL;
+ 
+   bool container = aves_appcontainer ();
++  const WCHAR *guarded = container ? NULL : aves_guarded_identity ();
+   npfsh = NULL;
+-  if (!container)
++  if (!container && !guarded)
+     {
+       status = fhandler_base::npfs_handle (npfsh);
+       if (!NT_SUCCESS (status))
+@@ -1134,6 +1143,8 @@
+       len = __small_swprintf (pipename_buf,
+         L"\\Device\\NamedPipe\\Sessions\\%d\\%W\\", psi.SessionId, parent);
+     }
++  else if (guarded)
++    len = __small_swprintf (pipename_buf, L"\\Device\\NamedPipe\\aves_%W_", guarded);
+   len += __small_swprintf (pipename_buf + len, L"%S-%u-",
+                           &cygheap->installation_key, GetCurrentProcessId ());
+ 
+@@ -1182,9 +1193,9 @@
+ 	  break;
+ 	}
+ 
+-      if (container && ++attempts >= 64)
++      if ((container || guarded) && ++attempts >= 64)
+         return status;
+-      if (container && status != STATUS_PIPE_BUSY
++      if ((container || guarded) && status != STATUS_PIPE_BUSY
+           && status != STATUS_INSTANCE_NOT_AVAILABLE
+           && status != STATUS_PIPE_NOT_AVAILABLE)
+         return status;
+diff --git a/winsup/cygwin/kernel32.cc b/winsup/cygwin/kernel32.cc
+--- a/winsup/cygwin/kernel32.cc
++++ b/winsup/cygwin/kernel32.cc
+@@ -41,7 +41,7 @@
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpEventAttributes && !aves_appcontainer ()
++			      lpEventAttributes && !aves_private_objects ()
+ 			      ? lpEventAttributes->lpSecurityDescriptor : NULL);
+   status = NtCreateEvent (&evt, EVENT_ALL_ACCESS, &attr,
+ 			  bManualReset ? NotificationEvent
+@@ -135,7 +135,7 @@
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpMutexAttributes && !aves_appcontainer ()
++			      lpMutexAttributes && !aves_private_objects ()
+ 			      ? lpMutexAttributes->lpSecurityDescriptor : NULL);
+   status = NtCreateMutant (&mtx, MUTEX_ALL_ACCESS, &attr, bInitialOwner);
+   if (!NT_SUCCESS (status))
+@@ -225,7 +225,7 @@
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpSemaphoreAttributes && !aves_appcontainer ()
++			      lpSemaphoreAttributes && !aves_private_objects ()
+ 			      ? lpSemaphoreAttributes->lpSecurityDescriptor
+ 			      : NULL);
+   status = NtCreateSemaphore (&sem, SEMAPHORE_ALL_ACCESS, &attr,
+@@ -310,7 +310,7 @@
+   NTSTATUS status;
+   ULONG flags = 0;
+   /* Container peers only need mapping rights, not ownership or ACL changes. */
+-  ACCESS_MASK access = (aves_appcontainer () ? READ_CONTROL : STANDARD_RIGHTS_REQUIRED)
++  ACCESS_MASK access = (aves_private_objects () ? READ_CONTROL : STANDARD_RIGHTS_REQUIRED)
+ 		       | SECTION_QUERY | SECTION_MAP_READ;
+   ULONG prot = flProtect & (PAGE_NOACCESS | PAGE_READONLY | PAGE_READWRITE
+ 			    | PAGE_WRITECOPY | PAGE_EXECUTE
+@@ -337,7 +337,7 @@
+     }
+   InitializeObjectAttributes (&attr, lpName ? &uname : NULL, flags,
+ 			      lpName ? get_shared_parent_dir () : NULL,
+-			      lpAttributes && !aves_appcontainer ()
++			      lpAttributes && !aves_private_objects ()
+ 			      ? lpAttributes->lpSecurityDescriptor
+ 			      : NULL);
+   if (!(attribs & (SEC_RESERVE | SEC_COMMIT)))
+diff --git a/winsup/cygwin/local_includes/security.h b/winsup/cygwin/local_includes/security.h
+--- a/winsup/cygwin/local_includes/security.h
++++ b/winsup/cygwin/local_includes/security.h
+@@ -513,6 +513,8 @@
+ /* Aves AppContainer compatibility.  Identity is read from the process token,
+    never from the environment or from an application-supplied SID. */
+ extern bool aves_appcontainer ();
++extern const WCHAR *aves_guarded_identity ();
++extern bool aves_private_objects ();
+ extern void aves_appcontainer_object_path (PWCHAR, ULONG);
+ extern SECURITY_ATTRIBUTES *__sec_user (PVOID, PSID, PSID,
+ 						  DWORD, BOOL);
+diff --git a/winsup/cygwin/mm/shared.cc b/winsup/cygwin/mm/shared.cc
+--- a/winsup/cygwin/mm/shared.cc
++++ b/winsup/cygwin/mm/shared.cc
+@@ -65,6 +65,29 @@
+ 	    api_fatal ("Aves: cannot create private MSYS namespace (%S): %y", &uname, status);
+ 	  return shared_parent_dir;
+ 	}
++      if (const WCHAR *identity = aves_guarded_identity ())
++        {
++          PROCESS_SESSION_INFORMATION psi;
++          status = NtQueryInformationProcess (NtCurrentProcess (),
++            ProcessSessionInformation, &psi, sizeof psi, NULL);
++          if (!NT_SUCCESS (status))
++            api_fatal ("Aves: cannot query guarded object session: %y", status);
++          WCHAR name[160];
++          if (psi.SessionId)
++            __small_swprintf (name,
++              L"\\Sessions\\%u\\BaseNamedObjects\\aves-msys-%W", psi.SessionId, identity);
++          else
++            __small_swprintf (name, L"\\BaseNamedObjects\\aves-msys-%W", identity);
++          RtlInitUnicodeString (&uname, name);
++          InitializeObjectAttributes (&attr, &uname, 0, NULL, NULL);
++          /* Only open the directory prepared by the supervising launcher.
++             A missing or denied directory never falls back to host objects. */
++          status = NtOpenDirectoryObject (&shared_parent_dir,
++                                           CYG_SHARED_DIR_ACCESS, &attr);
++          if (!NT_SUCCESS (status))
++            api_fatal ("Aves: cannot open guarded MSYS namespace: %y", status);
++          return shared_parent_dir;
++        }
+       WCHAR bnoname[MAX_PATH];
+       __small_swprintf (bnoname, L"\\BaseNamedObjects\\%s%s-%S",
+ 			cygwin_version.shared_id,
+@@ -86,7 +109,7 @@
+ HANDLE
+ get_session_parent_dir ()
+ {
+-  if (aves_appcontainer ())
++  if (aves_private_objects ())
+     return get_shared_parent_dir ();
+   UNICODE_STRING uname;
+   OBJECT_ATTRIBUTES attr;
+@@ -306,7 +329,7 @@
+ 					       cygwin_shared_h,
+ 					       sizeof (*cygwin_shared),
+ 					       SH_CYGWIN_SHARED,
+-					       aves_appcontainer () ? &sec_none_nih : &sec_all_nih);
++					       aves_private_objects () ? &sec_none_nih : &sec_all_nih);
+   cygwin_shared->initialize ();
+   cygheap->shared_regions.cygwin_shared_addr = cygwin_shared;
+ }
+diff --git a/winsup/cygwin/sec/helper.cc b/winsup/cygwin/sec/helper.cc
+--- a/winsup/cygwin/sec/helper.cc
++++ b/winsup/cygwin/sec/helper.cc
+@@ -59,6 +59,67 @@
+     api_fatal ("Aves: cannot query AppContainer identity: %y", status);
+   InterlockedExchange (&cached, is_container != 0);
+   return is_container != 0;
++}
++
++/* The default guard uses one execution SID, independently of AppContainer.
++   Derive its namespace from the actual token, never from caller-controlled
++   environment.  Unsupported restricted tokens keep the upstream path. */
++const WCHAR *
++aves_guarded_identity ()
++{
++  static NO_COPY LONG state;
++  static NO_COPY WCHAR identity[33];
++  LONG value = InterlockedCompareExchange (&state, 1, 0);
++  if (value)
++    {
++      while ((value = InterlockedCompareExchange (&state, 1, 1)) == 1)
++        Sleep (0);
++      return value == 3 ? identity : NULL;
++    }
++  HANDLE token;
++  NTSTATUS status = NtOpenProcessToken (NtCurrentProcess (), TOKEN_QUERY,
++                                       &token);
++  if (!NT_SUCCESS (status))
++    api_fatal ("Aves: cannot query guarded identity: %y", status);
++  union { TOKEN_GROUPS groups; BYTE bytes[4096]; } storage = {};
++  ULONG length = 0;
++  status = NtQueryInformationToken (token, TokenRestrictedSids, storage.bytes,
++                                   sizeof storage, &length);
++  NtClose (token);
++  if (!NT_SUCCESS (status) || length < offsetof (TOKEN_GROUPS, Groups)
++      || length > sizeof storage)
++    api_fatal ("Aves: invalid guarded identity query: %y", status);
++  if (storage.groups.GroupCount != 1)
++    {
++      InterlockedExchange (&state, 2);
++      return NULL;
++    }
++  if (length < sizeof (TOKEN_GROUPS))
++    api_fatal ("Aves: truncated guarded identity");
++  const BYTE *sid = (const BYTE *) storage.groups.Groups[0].Sid;
++  uintptr_t begin = (uintptr_t) storage.bytes;
++  uintptr_t address = (uintptr_t) sid;
++  const BYTE prefix[] = { 1, 5, 0, 0, 0, 0, 0, 5 };
++  if (address < begin || address - begin > length
++      || length - (address - begin) < 28)
++    api_fatal ("Aves: invalid guarded SID bounds");
++  DWORD parts[5];
++  memcpy (parts, sid + 8, sizeof parts);
++  if (memcmp (sid, prefix, sizeof prefix) || parts[0] != 21)
++    {
++      InterlockedExchange (&state, 2);
++      return NULL;
++    }
++  __small_swprintf (identity, L"%08x%08x%08x%08x",
++                   parts[1], parts[2], parts[3], parts[4]);
++  InterlockedExchange (&state, 3);
++  return identity;
++}
++
++bool
++aves_private_objects ()
++{
++  return aves_appcontainer () || aves_guarded_identity () != NULL;
+ }
+ 
+ void
+@@ -652,7 +713,7 @@
+   /* The host-user-only ACL excludes the restricting package SID.  Let the
+      kernel use this container token's default DACL for new private objects.
+      A NULL security descriptor is NOT a NULL DACL. */
+-  if (aves_appcontainer ())
++  if (aves_private_objects ())
+     {
+       PSECURITY_ATTRIBUTES result = (PSECURITY_ATTRIBUTES) sa_buf;
+       *result = inherit ? sec_none : sec_none_nih;
+@@ -741,7 +802,7 @@
+ PSECURITY_DESCRIPTOR
+ _everyone_sd (void *buf, ACCESS_MASK access)
+ {
+-  if (aves_appcontainer ())
++  if (aves_private_objects ())
+     return NULL; /* Use the container token's default DACL. */
+   NTSTATUS status;
+   PISECURITY_DESCRIPTOR psd = (PISECURITY_DESCRIPTOR) buf;
+diff --git a/winsup/cygwin/uinfo.cc b/winsup/cygwin/uinfo.cc
+--- a/winsup/cygwin/uinfo.cc
++++ b/winsup/cygwin/uinfo.cc
+@@ -81,7 +81,7 @@
+   /* AppContainer already supplies a package-aware default DACL.  Replacing
+      it with the host-user DACL drops the package SID; asking sec_user_nih for
+      a default descriptor and then dereferencing it is also invalid. */
+-  if (aves_appcontainer ())
++  if (aves_private_objects ())
+     return;
+ 
+   /* Set token owner to the same value as token user */

@@ -1,0 +1,98 @@
+"""Assemble the runtime overlay, preserve source material and verify the archives."""
+
+import hashlib
+from pathlib import Path
+import shutil
+import zipfile
+
+from .sources import ROOT, digest, require, write_json
+from .windows import git_version
+
+CURL_FILES = ("curl.exe", "libcurl-4.dll", "libcurl-openssl-4.dll",
+              "openssl.exe", "curl-ca-bundle.crt", "CURL-LICENSE.txt")
+
+
+def assemble(parts, root):
+    git = root / "mingw64"
+    shutil.copytree(parts["git"] / "mingw64", git)
+    dll = root / "usr/bin/msys-2.0.dll"
+    dll.parent.mkdir(parents=True)
+    shutil.copyfile(parts["msys2"] / "usr/bin/msys-2.0.dll", dll)
+    require({f.name for f in parts["curl"].iterdir()} == set(CURL_FILES), "Unexpected curl files")
+    for name in CURL_FILES:
+        source = parts["curl"] / name
+        if name == "CURL-LICENSE.txt":
+            target = git / "share/licenses/aves-curl" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+            continue
+        shutil.copyfile(source, git / "bin" / name)
+        if name.endswith(".dll"):
+            shutil.copyfile(source, git / "libexec/git-core" / name)
+    for name in ("bin/git.exe", "bin/gitk", "libexec/git-core/git-remote-https.exe",
+                 "libexec/git-core/git-send-email", "share/licenses/aves-git/COPYING"):
+        require((git / name).stat().st_size > 0, f"Missing Git component: {name}")
+    require(digest(git / "bin/libcurl-4.dll") == digest(git / "bin/libcurl-openssl-4.dll"),
+            "The two Git helper locations need matching OpenSSL libraries")
+
+
+def tree(root):
+    result = {}
+    for file in sorted(root.rglob("*")):
+        require(not file.is_symlink() and file.resolve() == file, "Redirected distribution input")
+        if file.is_file():
+            result[file.relative_to(root).as_posix()] = file
+    require(result and len({n.casefold() for n in result}) == len(result), "Empty or ambiguous tree")
+    return result
+
+
+def make_zip(output, files):
+    require(not output.exists(), f"Destination already exists: {output}")
+    with zipfile.ZipFile(output, "x", zipfile.ZIP_DEFLATED, compresslevel=5) as archive:
+        for name, file in sorted(files.items()):
+            archive.write(file, name)
+    with zipfile.ZipFile(output) as archive:
+        require(archive.namelist() == sorted(files), "Archive members differ")
+        for name, file in files.items():
+            with archive.open(name) as member:
+                h = hashlib.sha256()
+                for block in iter(lambda: member.read(1024 * 1024), b""):
+                    h.update(block)
+            require(h.hexdigest() == digest(file), f"Zip round trip failed for {name}")
+
+
+def package(runtime, lock, sources, output):
+    """Write only allowlisted inputs. Never package an SDK, a checkout or a test fixture."""
+    output.mkdir()
+    files = tree(runtime)
+    metadata = {
+        "schema": 1, "platform": "windows-x64", "gitVersion": git_version(lock),
+        "sources": lock, "files": [
+            {"path": name, "size": file.stat().st_size, "sha256": digest(file)}
+            for name, file in files.items()
+        ],
+    }
+    write_json(output / "manifest.json", metadata)
+    write_json(output / "sources.lock.json", lock)
+    make_zip(output / "git-appcontainer-windows-x64.zip", files)
+    ingredients = {"build.py": ROOT / "build.py", "README.md": ROOT / "README.md",
+                   "LICENSE.md": ROOT / "LICENSE.md", "sources.lock.json": output / "sources.lock.json"}
+    for component, archive in sources.items():
+        key = "sha256" if component == "curl" else "archive"
+        require(digest(archive) == lock[component][key], f"Source changed: {component}")
+        ingredients["upstream/" + archive.name] = archive
+    for folder, pattern in [("LICENSES", "*"), ("recipes", "**/*.sh"),
+                            ("tools", "*.py"), ("tests", "*.py"), ("tests", "*.c")]:
+        for file in (ROOT / folder).glob(pattern):
+            if file.is_file():
+                ingredients[file.relative_to(ROOT).as_posix()] = file
+    ingredients["recipes/build-packages.txt"] = ROOT / "recipes/build-packages.txt"
+    for name in ("git", "msys2"):
+        for patch in lock[name]["patches"]:
+            rel = f"recipes/{name}/" + patch["path"]
+            require(digest(ROOT / rel) == patch["sha256"], "Patch changed during build")
+            ingredients[rel] = ROOT / rel
+    make_zip(output / "sources.zip", ingredients)
+    index = "".join(f"{digest(file)}  {file.name}\n" for file in sorted(output.iterdir()))
+    (output / "SHA256SUMS").write_bytes(index.encode())
+    print(f"Verified {len(files)} files and both archives", flush=True)
