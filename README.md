@@ -11,6 +11,8 @@ corresponding helper libraries. Bring a compatible Windows shell distribution
 and your own launcher. The build does not install Git system-wide, supply
 a complete PortableGit tree, sign binaries or publish a release.
 
+Current version: 2.56.1
+
 The overlay uses the `mingw64/` layout. We tested its launchers with the x64
 PortableGit 2.51.2 base (`v2.51.2.windows.1`). A distribution whose launchers
 select `ucrt64/bin/git.exe` would continue to run its original Git. Check the
