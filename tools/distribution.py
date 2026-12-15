@@ -8,6 +8,12 @@ import zipfile
 from .sources import ROOT, digest, require, write_json
 from .windows import git_version
 
+NOTICES = ("LICENSE", "THIRD_PARTY.md", "LICENSES/git-COPYING", "LICENSES/curl-COPYING",
+           "LICENSES/msys2-COPYING", "LICENSES/msys2-COPYING.LIB", "LICENSES/msys2-CYGWIN_LICENSE")
+BUILD_FILES = ("build.py", "README.md", "recipes/build-packages.txt", "recipes/build.sh",
+               "recipes/git/build.sh", "recipes/curl/build.sh", "recipes/msys2/build.sh",
+               "tools/distribution.py", "tools/sources.py", "tools/verify.py", "tools/windows.py",
+               "tests/appcontainer.c", "tests/msys-pipe.c", "tests/test_sources.py")
 CURL_FILES = ("curl.exe", "libcurl-4.dll", "libcurl-openssl-4.dll",
               "openssl.exe", "ca-bundle.crt", "CURL-LICENSE.txt")
 
@@ -15,6 +21,11 @@ CURL_FILES = ("curl.exe", "libcurl-4.dll", "libcurl-openssl-4.dll",
 def assemble(parts, root):
     git = root / "mingw64"
     shutil.copytree(parts["git"] / "mingw64", git)
+    notices = git / "share/licenses/git-for-appcontainer"
+    for name in NOTICES:
+        target = notices / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
     dll = root / "usr/bin/msys-2.0.dll"
     dll.parent.mkdir(parents=True)
     shutil.copyfile(parts["msys2"] / "usr/bin/msys-2.0.dll", dll)
@@ -50,9 +61,18 @@ def tree(root):
 
 def make_zip(output, files):
     require(not output.exists(), f"Destination already exists: {output}")
-    with zipfile.ZipFile(output, "x", zipfile.ZIP_DEFLATED, compresslevel=5) as archive:
+    with zipfile.ZipFile(output, "x") as archive:
         for name, file in sorted(files.items()):
-            archive.write(file, name)
+            # Ignore extraction timestamps and host permission bits. Repacking the
+            # same inputs with the same compressor should retain the archive digest.
+            require(file.is_file() and file.resolve() == file, f"Unexpected input: {name}")
+            item = zipfile.ZipInfo(name)
+            item.compress_type = zipfile.ZIP_DEFLATED
+            item.create_system = 0
+            item.external_attr = 0x20
+            item.file_size = file.stat().st_size
+            with file.open("rb") as data, archive.open(item, "w") as member:
+                shutil.copyfileobj(data, member, length=1024 * 1024)
     with zipfile.ZipFile(output) as archive:
         require(archive.namelist() == sorted(files), "Archive members differ")
         for name, file in files.items():
@@ -77,18 +97,12 @@ def package(runtime, lock, sources, output):
     write_json(output / "manifest.json", metadata)
     write_json(output / "sources.lock.json", lock)
     make_zip(output / "git-appcontainer-windows-x64.zip", files)
-    ingredients = {"build.py": ROOT / "build.py", "README.md": ROOT / "README.md",
-                   "LICENSE.md": ROOT / "LICENSE.md", "sources.lock.json": output / "sources.lock.json"}
+    ingredients = {name: ROOT / name for name in BUILD_FILES + NOTICES}
+    ingredients["sources.lock.json"] = output / "sources.lock.json"
     for component, archive in sources.items():
         key = "sha256" if component == "curl" else "archive"
         require(digest(archive) == lock[component][key], f"Source changed: {component}")
         ingredients["upstream/" + archive.name] = archive
-    for folder, pattern in [("LICENSES", "*"), ("recipes", "**/*.sh"),
-                            ("tools", "*.py"), ("tests", "*.py"), ("tests", "*.c")]:
-        for file in (ROOT / folder).glob(pattern):
-            if file.is_file():
-                ingredients[file.relative_to(ROOT).as_posix()] = file
-    ingredients["recipes/build-packages.txt"] = ROOT / "recipes/build-packages.txt"
     for name in ("git", "msys2"):
         for patch in lock[name]["patches"]:
             rel = f"recipes/{name}/" + patch["path"]

@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -105,6 +106,10 @@ class SourceChecks(unittest.TestCase):
         binary.write_bytes(b"not executed")
         output = self.temp / "sample.zip"
         make_zip(output, tree(root))
+        os.utime(binary, (1_700_000_000, 1_700_000_000))
+        repacked = self.temp / "sample-2.zip"
+        make_zip(repacked, tree(root))
+        self.assertEqual(digest(output), digest(repacked))
         with zipfile.ZipFile(output) as archive:
             self.assertEqual(archive.namelist(), ["mingw64/bin/git.exe"])
             self.assertEqual(hashlib.sha256(archive.read("mingw64/bin/git.exe")).hexdigest(),

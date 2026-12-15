@@ -73,7 +73,9 @@ OpenSSL backend. A shell pipeline runs with the rebuilt MSYS2 DLL. A separate
 test creates a disposable AppContainer without network capabilities, verifies
 the child token and runs Git against a read-only fixture. An MSYS2 test client
 exchanges bytes across a pipe with a forked child in the same container.
-The fixture and temporary profile are removed after the test.
+A Bash pipeline and a shell invocation of Git must also produce the expected
+text without network capabilities. The fixture and temporary profile are
+removed after the test.
 
 The Git patches handle path resolution and valid inherited standard handles.
 The runtime patches cover shared objects, private pipes and restricted identities.
@@ -95,11 +97,37 @@ Each successful build writes a new directory under `dist`.
 Review the candidate, keep the source bundle and inspect the dependency notices
 before distributing binaries. The source bundle contains the three upstream
 source archives. It does not include the SDK or the source of every prebuilt
-SDK dependency. See [licensing](LICENSE.md).
+SDK dependency. See [third-party notices](THIRD_PARTY.md).
 
-For a long-lived release, attach all five files to a reviewed version tag on
-this repository. Store the tag and the expected archive digest in the consuming
-project. Verify that digest before extraction. Update both together after
-testing an upgrade. To roll back, select the previous reviewed pair.
+### Prepare a draft
 
-The workflow has no schedule and never publishes or changes a consumer.
+After reviewing the build, download and extract the workflow artifact. Run
+these commands from the directory containing the five files, using the
+full commit ID from the successful run and a new tag of your choice.
+
+```powershell
+$commit = Read-Host 'Commit ID from the successful workflow run'
+$tag = Read-Host 'New release tag'
+if ($tag -notmatch '^[a-z0-9][a-z0-9.-]+$') { throw 'Use a simple version tag' }
+if ($commit -notmatch '^[a-f0-9]{40}$') { throw 'Expected a full commit ID' }
+$files = 'git-appcontainer-windows-x64.zip', 'sources.zip', 'manifest.json', 'sources.lock.json'
+$checks = Get-Content -LiteralPath SHA256SUMS
+foreach ($file in $files) {
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+    if ($checks -cnotcontains "$hash  $file") { throw "Digest mismatch for $file" }
+}
+gh release create $tag --draft --repo aveswork/git-for-appcontainer --target $commit --title $tag --notes "Built from $commit" @files SHA256SUMS
+```
+
+The [GitHub CLI draft command](https://cli.github.com/manual/gh_release_create)
+leaves publication to a maintainer. Checksums from the same download detect
+corruption. For a consuming project, review and pin the release tag and the
+expected archive digest separately. Verify that digest before extraction.
+Update both together after testing an upgrade. To roll back, select the
+previous reviewed pair.
+
+## License
+
+The original build scripts, workflow, tests and documentation use the
+[MIT license](LICENSE). Git, MSYS2, their patches, curl and other dependencies
+retain their [respective licenses](THIRD_PARTY.md).

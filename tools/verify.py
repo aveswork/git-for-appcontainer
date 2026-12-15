@@ -28,9 +28,9 @@ def check_runtime(root, sdk, lock):
             "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "file",
         }
 
-        def run(*args, cwd=repo):
+        def run(*args, cwd=repo, timeout=90):
             return subprocess.run(
-                args, cwd=cwd, env=env, timeout=90, check=True,
+                args, cwd=cwd, env=env, timeout=timeout, check=True,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             ).stdout.decode("utf-8").strip()
 
@@ -79,10 +79,11 @@ def check_runtime(root, sdk, lock):
                     "printf 'ok\\n' | { read -r line; printf '%s' \"$line\"; }") == "ok",
                 "MSYS2 pipeline failed")
         print("Passed MSYS2 pipeline test", flush=True)
-        # Use a purpose-built relocatable MSYS2 client in the lowbox. A stock SDK
-        # bash and its dependency DLLs can be fixed-base images unsuitable for fork.
+        # Check fork and pipe directly as well as through the shell. The test
+        # client validates the bytes it reads and its child's exit status.
         msys = shell_bin / "msys-pipe.exe"
-        bash(sdk, ["-c", 'exec /usr/bin/gcc "$@"', "gcc", "-O2", "-Wall", "-Wextra", "-Wl,--dynamicbase,--high-entropy-va",
+        bash(sdk, ["-c", 'exec /usr/bin/gcc "$@"', "gcc", "-O2", "-Wall", "-Wextra",
+                   "-Wl,--dynamicbase,--high-entropy-va",
                    msys_path(ROOT / "tests/msys-pipe.c"), "-o", msys_path(msys)])
         run(msys)
         probe = fixture / "smoke.exe"
@@ -98,12 +99,7 @@ def check_runtime(root, sdk, lock):
                     "PROGRAMDATA", "PROGRAMFILES", "PUBLIC", "COMSPEC"):
             if key in os.environ:
                 env[key] = os.environ[key]
-        try:
-            run(probe, cwd=fixture)
-        except subprocess.CalledProcessError:
-            log = fixture / "child.log"
-            if log.is_file():
-                with log.open("rb") as stream:
-                    print(stream.read(2048).decode("utf8", errors="replace"), flush=True)
-            raise
-        print("Passed AppContainer Git and MSYS2 tests without network capabilities", flush=True)
+        # The probe owns five 30 s child deadlines and cleans up the profile itself.
+        run(probe, cwd=fixture, timeout=210)
+        print("Passed AppContainer Git, MSYS2, Bash and shell-to-Git tests without network capabilities",
+              flush=True)

@@ -6,6 +6,7 @@
 #include <userenv.h>
 #include <aclapi.h>
 #include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 
 static DWORD allow_fixture_read(wchar_t *root, PSID sid)
@@ -35,7 +36,7 @@ static BOOL check_child(PSID sid, const wchar_t *program, wchar_t *args)
     STARTUPINFOEXW start = {0};
     SECURITY_CAPABILITIES capabilities = {0};
     PROCESS_INFORMATION child = {0};
-    HANDLE token = NULL;
+    HANDLE token = NULL, reader = NULL;
     SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
     HANDLE io[2] = { INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE };
     SIZE_T bytes = 0;
@@ -62,9 +63,11 @@ static BOOL check_child(PSID sid, const wchar_t *program, wchar_t *args)
     /* Inherit only these fixture handles, never the CI runner's standard handles. */
     io[0] = CreateFileW(L"empty.gitconfig", GENERIC_READ, FILE_SHARE_READ, &sa,
                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    io[1] = CreateFileW(L"child.log", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                        &sa, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (io[0] == INVALID_HANDLE_VALUE || io[1] == INVALID_HANDLE_VALUE)
+    /* Bash can fail during startup with a regular file as inherited output
+       in an AppContainer. Give it a pipe and keep the read end in the parent. */
+    if (io[0] == INVALID_HANDLE_VALUE ||
+        !CreatePipe(&reader, &io[1], &sa, 4096) ||
+        !SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0))
         goto done;
     start.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
     start.StartupInfo.hStdInput = io[0];
@@ -102,6 +105,19 @@ done:
     }
     for (int i = 0; i < 2; ++i)
         if (io[i] != INVALID_HANDLE_VALUE) CloseHandle(io[i]);
+    if (reader) {
+        /* The commands are quiet on success. Keep the first diagnostic line
+           bounded even if a process emits excessive output or times out. */
+        DWORD available, count;
+        char msg[512];
+        if (!success && PeekNamedPipe(reader, NULL, 0, NULL, &available, NULL) && available &&
+            ReadFile(reader, msg, min(available, sizeof(msg) - 1), &count, NULL)) {
+            msg[count] = 0;
+            msg[strcspn(msg, "\r\n")] = 0;
+            fwprintf(stderr, L"Child diagnostic: %hs\n", msg);
+        }
+        CloseHandle(reader);
+    }
     if (token) CloseHandle(token);
     if (child.hThread) CloseHandle(child.hThread);
     if (child.hProcess) CloseHandle(child.hProcess);
@@ -115,6 +131,12 @@ int wmain(void)
     wchar_t name[64], root[32768];
     wchar_t git[] = L"git.exe diff --quiet HEAD --";
     wchar_t msys[] = L"msys-pipe.exe";
+    wchar_t status[] = L"git.exe status --porcelain=v1 --untracked-files=no";
+    wchar_t bash[] = L"bash.exe --noprofile --norc -ec \""
+                     L"printf 'pass\\n' | { read -r line && [[ $line = pass ]]; }\"";
+    wchar_t shell[] = L"sh.exe --noprofile --norc -ec \"set -o pipefail; "
+                      L"git ls-files --error-unmatch -- 'nested folder/file.txt' | "
+                      L"{ read -r line && [[ $line = 'nested folder/file.txt' ]]; }\"";
     DWORD length = GetCurrentDirectoryW(32768, root);
     PSID sid = NULL;
     HRESULT hr;
@@ -136,7 +158,10 @@ int wmain(void)
     else {
         BOOL git_ok = check_child(sid, L"runtime\\mingw64\\bin\\git.exe", git);
         BOOL msys_ok = check_child(sid, L"runtime\\usr\\bin\\msys-pipe.exe", msys);
-        failed = !git_ok || !msys_ok;
+        BOOL status_ok = check_child(sid, L"runtime\\mingw64\\bin\\git.exe", status);
+        BOOL bash_ok = check_child(sid, L"runtime\\usr\\bin\\bash.exe", bash);
+        BOOL shell_ok = check_child(sid, L"runtime\\usr\\bin\\sh.exe", shell);
+        failed = !git_ok || !msys_ok || !status_ok || !bash_ok || !shell_ok;
     }
     FreeSid(sid);
     for (int i = 0; i < 10; ++i) {
