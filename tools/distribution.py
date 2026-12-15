@@ -9,7 +9,7 @@ from .sources import ROOT, digest, require, write_json
 from .windows import git_version
 
 CURL_FILES = ("curl.exe", "libcurl-4.dll", "libcurl-openssl-4.dll",
-              "openssl.exe", "curl-ca-bundle.crt", "CURL-LICENSE.txt")
+              "openssl.exe", "ca-bundle.crt", "CURL-LICENSE.txt")
 
 
 def assemble(parts, root):
@@ -26,7 +26,9 @@ def assemble(parts, root):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
             continue
-        shutil.copyfile(source, git / "bin" / name)
+        # curl looks for this filename next to its executable on Windows.
+        target_name = "curl-ca-bundle.crt" if name == "ca-bundle.crt" else name
+        shutil.copyfile(source, git / "bin" / target_name)
         if name.endswith(".dll"):
             shutil.copyfile(source, git / "libexec/git-core" / name)
     for name in ("bin/git.exe", "bin/gitk", "libexec/git-core/git-remote-https.exe",

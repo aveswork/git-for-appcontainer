@@ -42,6 +42,23 @@ def check_runtime(root, sdk, lock):
         version = lock["curl"]["version"]
         require(curl.startswith(f"curl {version} ") and f"libcurl/{version} " in curl
                 and "OpenSSL/" in curl and "Debug" not in curl, "Unexpected curl backend")
+        # The release is an overlay, so borrow the SDK's shell only for this disposable fixture.
+        test_bin = fixture / "runtime/mingw64/bin"
+        shell_bin = fixture / "runtime/usr/bin"
+        (fixture / "runtime/tmp").mkdir(parents=True)
+        for source, destination, program in (
+            (bin_dir, test_bin, "git.exe"), (sdk / "usr/bin", shell_bin, "bash.exe")
+        ):
+            destination.mkdir(parents=True)
+            shutil.copyfile(source / program, destination / program)
+            for file in source.glob("*.dll"):
+                if file.name.lower() != "msys-2.0.dll":
+                    shutil.copyfile(file, destination / file.name)
+        shutil.copyfile(root / "usr/bin/msys-2.0.dll", shell_bin / "msys-2.0.dll")
+        # Local transport calls sh to run git-upload-pack. Supply only the
+        # matching shell and its DLLs, never another copy of Git from the SDK.
+        shutil.copyfile(sdk / "usr/bin/sh.exe", shell_bin / "sh.exe")
+        env["PATH"] = os.pathsep.join((str(bin_dir), str(shell_bin), str(system / "System32")))
         git("init", "-q", "-b", "main")
         sample = repo / "nested folder" / "file.txt"
         sample.parent.mkdir()
@@ -56,19 +73,6 @@ def check_runtime(root, sdk, lock):
                 "Cloned content differs")
         print("Passed Git version, commit, fsck, clone and curl/OpenSSL tests", flush=True)
 
-        # The release is an overlay, so borrow the SDK's shell only for this disposable fixture.
-        test_bin = fixture / "runtime/mingw64/bin"
-        shell_bin = fixture / "runtime/usr/bin"
-        (fixture / "runtime/tmp").mkdir(parents=True)
-        for source, destination, program in (
-            (bin_dir, test_bin, "git.exe"), (sdk / "usr/bin", shell_bin, "bash.exe")
-        ):
-            destination.mkdir(parents=True)
-            shutil.copyfile(source / program, destination / program)
-            for file in source.glob("*.dll"):
-                if file.name.lower() != "msys-2.0.dll":
-                    shutil.copyfile(file, destination / file.name)
-        shutil.copyfile(root / "usr/bin/msys-2.0.dll", shell_bin / "msys-2.0.dll")
         env["PATH"] = os.pathsep.join(str(p) for p in (test_bin, shell_bin, system / "System32"))
         env["GIT_OPTIONAL_LOCKS"] = "0"
         require(run(shell_bin / "bash.exe", "--noprofile", "--norc", "-ec",

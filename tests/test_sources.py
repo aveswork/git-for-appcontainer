@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from tools.distribution import make_zip, tree
+from tools.distribution import assemble, make_zip, tree
 from tools.sources import ROOT, digest, fetch_archive, load_lock, newest, write_json
 from tools.windows import check_plan, inventory
 
@@ -74,6 +74,28 @@ class SourceChecks(unittest.TestCase):
                        plan.replace("repo.msys2.org", "other.invalid")):
             with self.assertRaises(ValueError):
                 check_plan(broken, expected, ["example"])
+
+    def test_overlay_includes_curl_in_both_git_locations(self):
+        parts = {name: self.temp / name for name in ("git", "msys2", "curl")}
+        git = parts["git"] / "mingw64"
+        for file in (git / "bin/git.exe", git / "bin/gitk", git / "libexec/git-core/git-send-email",
+                     git / "libexec/git-core/git-remote-https.exe", git / "share/licenses/aves-git/COPYING",
+                     parts["msys2"] / "usr/bin/msys-2.0.dll"):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"fixture")
+        parts["curl"].mkdir()
+        for name in ("curl.exe", "libcurl-4.dll", "libcurl-openssl-4.dll",
+                     "openssl.exe", "ca-bundle.crt", "CURL-LICENSE.txt"):
+            (parts["curl"] / name).write_bytes(b"curl fixture")
+        root = self.temp / "runtime"
+        assemble(parts, root)
+        self.assertEqual((root / "mingw64/bin/curl-ca-bundle.crt").read_bytes(), b"curl fixture")
+        for path in ("bin", "libexec/git-core"):
+            for name in ("libcurl-4.dll", "libcurl-openssl-4.dll"):
+                self.assertEqual((root / "mingw64" / path / name).read_bytes(), b"curl fixture")
+        (parts["curl"] / "extra.dll").touch()
+        with self.assertRaisesRegex(ValueError, "Unexpected curl files"):
+            assemble(parts, self.temp / "bad")
 
     def test_archive_keeps_relative_names_and_bytes(self):
         root = self.temp / "fixture"
