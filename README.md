@@ -13,8 +13,10 @@ a complete PortableGit tree, sign binaries or publish a release.
 
 ## Build with GitHub Actions
 
-Open **Actions → Build and test → Run workflow**. Select a source track and
-enable **Share tested files with repository readers for 14 days** to retain the files.
+Open **Actions → Build and test → Run workflow**. The default, `latest`,
+fetches new upstream inputs. Select `candidate` or `locked` to rebuild a
+pinned combination. To keep the files, enable **Share tested files with
+repository readers for 14 days**.
 The job uses a fresh GitHub-hosted Windows runner. It has read-only repository
 access and needs no custom secrets. Download the artifact from the run page
 within 14 days. Without retention the job only reports the test results and hashes.

@@ -1,4 +1,5 @@
 name: Build and test
+run-name: Build and test (${{ inputs.track }})
 on:
   workflow_dispatch:
     inputs:
@@ -6,11 +7,11 @@ on:
         description: Source versions
         type: choice
         required: true
-        default: locked
+        default: latest
         options:
-          - locked
-          - candidate
           - latest
+          - candidate
+          - locked
       upload:
         description: Share tested files with repository readers for 14 days
         type: boolean
