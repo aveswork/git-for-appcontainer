@@ -8,9 +8,12 @@ export newlib_cv_initfinit_array=no
 (cd winsup && ./autogen.sh)
 mkdir "$out/build"
 cd "$out/build"
+# Keep compiler diagnostics relative to the source tree, even in newlib.
+flags="-O2 -g0 -ffile-prefix-map=$out=/usr/src/msys2-runtime"
 "$out/src/configure" --prefix=/usr --build=x86_64-pc-cygwin --sysconfdir=/etc \
   --disable-doc --disable-dumper --with-msys2-runtime-commit="$revision" \
-  CFLAGS='-O2 -g0' CXXFLAGS='-O2 -g0'
+  CFLAGS="$flags" CXXFLAGS="$flags" \
+  CFLAGS_FOR_TARGET="$flags" CXXFLAGS_FOR_TARGET="$flags"
 make -j4 all-target-newlib configure-target-winsup
 grep -Fxq '/* #undef _HAVE_INITFINI_ARRAY */' x86_64-pc-cygwin/newlib/newlib.h
 cygwin=x86_64-pc-cygwin/winsup/cygwin

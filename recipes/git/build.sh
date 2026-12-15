@@ -1,6 +1,9 @@
 # The UCRT toolchain and the matching DLLs must travel together.
 export PATH=/ucrt64/bin:/usr/bin
 export MSYSTEM=MINGW64
+# MSYS otherwise translates these two compile-time defaults to the absolute
+# SDK checkout. Git for Windows resolves its actual prefix and shell at runtime.
+export MSYS2_ARG_CONV_EXCL='-DSHELL_PATH=;-DFALLBACK_RUNTIME_PREFIX='
 export SOURCE_DATE_EPOCH=1761595879
 test "$(gcc -dumpmachine)" = x86_64-w64-mingw32
 grep -q 'aves_final_path' compat/mingw.c

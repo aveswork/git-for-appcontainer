@@ -67,7 +67,8 @@ does not prove the binaries run.
 
 ## What gets tested
 
-The Windows build checks Git's reported version, makes a local commit, checks
+The Windows build rejects files containing the local SDK or build directory.
+It checks Git's reported version, makes a local commit, checks
 the repository, clones it, reads a path containing spaces and checks curl's
 OpenSSL backend. A shell pipeline runs with the rebuilt MSYS2 DLL. A separate
 test creates a disposable AppContainer without network capabilities, verifies
@@ -75,7 +76,9 @@ the child token and runs Git against a read-only fixture. An MSYS2 test client
 exchanges bytes across a pipe with a forked child in the same container.
 A Bash pipeline and a shell invocation of Git must also produce the expected
 text without network capabilities. The fixture and temporary profile are
-removed after the test.
+removed after the test. If Windows assigns the new test repository to the
+Administrators group, the harness sets the owner of the temporary worktree and
+its `.git` directory to the runner account. Git's ownership checks stay enabled.
 
 The Git patches handle path resolution and valid inherited standard handles.
 The runtime patches cover shared objects, private pipes and restricted identities.

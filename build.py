@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 
-from tools.distribution import assemble, package
+from tools.distribution import assemble, check_build_paths, package
 from tools.sources import ROOT, WORK, load_lock, newest, prepare_inputs, write_json
 from tools.verify import check_runtime
 from tools.windows import compile_component, prepare_sdk
@@ -40,6 +40,7 @@ def main():
                 component, lock, sources[component], sdk, root / component)
         runtime = root / "runtime"
         assemble(parts, runtime)
+        check_build_paths(runtime, [sdk, WORK])
         check_runtime(runtime, sdk, lock)
         output = root / "output"
         package(runtime, lock, sources, output)

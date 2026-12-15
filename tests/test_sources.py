@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from tools.distribution import assemble, make_zip, tree
+from tools.distribution import assemble, check_build_paths, make_zip, tree
 from tools.sources import ROOT, digest, fetch_archive, load_lock, newest, write_json
 from tools.windows import check_plan, inventory
 
@@ -97,6 +97,17 @@ class SourceChecks(unittest.TestCase):
         (parts["curl"] / "extra.dll").touch()
         with self.assertRaisesRegex(ValueError, "Unexpected curl files"):
             assemble(parts, self.temp / "bad")
+
+    def test_rejects_binaries_tied_to_a_build_machine(self):
+        file = self.temp / "image.dll"
+        paths = [r"C:\Work\Example", r"D:\example-sdk"]
+        for entry in (b"C:/WORK/Example/src/file.c", b"/c/work/example/a.c",
+                      "d:\\example-sdk\\bin\\sh".encode("utf-16le")):
+            file.write_bytes(b"MZ\0\0" + entry + b"\0")
+            with self.assertRaisesRegex(ValueError, "embedded in image.dll"):
+                check_build_paths(self.temp, paths)
+        file.write_bytes(b"/usr/src/msys2-runtime/file.c")
+        check_build_paths(self.temp, paths)
 
     def test_archive_keeps_relative_names_and_bytes(self):
         root = self.temp / "fixture"

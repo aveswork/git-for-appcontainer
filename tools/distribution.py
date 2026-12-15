@@ -49,6 +49,22 @@ def assemble(parts, root):
             "The two Git helper locations need matching OpenSSL libraries")
 
 
+def check_build_paths(runtime, directories):
+    """Reject paths to the build tree in shipped files, including C/C++ diagnostics."""
+    needles = set()
+    for directory in directories:
+        path = str(directory).replace("\\", "/").rstrip("/")
+        require(len(path) > 3 and path[1:3] == ":/", "Expected an absolute Windows build path")
+        msys = "/" + path[0].lower() + path[2:]
+        for variant in (path, msys):
+            for encoding in ("utf-8", "utf-16le"):
+                needles.add((variant + "/").encode(encoding).lower())
+    for name, file in tree(runtime).items():
+        data = file.read_bytes().lower().replace(b"\\", b"/")
+        require(not any(needle in data for needle in needles),
+                f"Build directory embedded in {name}")
+
+
 def tree(root):
     result = {}
     for file in sorted(root.rglob("*")):

@@ -9,6 +9,57 @@
 #include <string.h>
 #include <wchar.h>
 
+/* Elevated Windows runners can create directories owned by Administrators.
+ * AppContainer tokens do not carry an enabled Administrators SID. Make the
+ * runner account the owner of only the new disposable worktree and .git.
+ * This keeps Git's repository ownership check in effect. */
+static DWORD own_test_directory(wchar_t *path, PSID user)
+{
+    PSID owner = NULL;
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    DWORD attributes = GetFileAttributesW(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        return ERROR_INVALID_DATA;
+    DWORD rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+                                     &owner, NULL, NULL, NULL, &descriptor);
+    if (rc == ERROR_SUCCESS && (!owner || !IsValidSid(owner)))
+        rc = ERROR_INVALID_OWNER;
+    if (rc == ERROR_SUCCESS && !EqualSid(owner, user)) {
+        if (!IsWellKnownSid(owner, WinBuiltinAdministratorsSid)) {
+            rc = ERROR_INVALID_OWNER;
+        } else {
+            rc = SetNamedSecurityInfoW(path, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+                                       user, NULL, NULL, NULL);
+            if (rc == ERROR_SUCCESS)
+                fwprintf(stderr, L"Assigned test directory %ls to the runner account\n", path);
+        }
+    }
+    LocalFree(descriptor);
+    return rc;
+}
+
+static DWORD prepare_test_owner(void)
+{
+    HANDLE token = NULL;
+    union {
+        TOKEN_USER token_user;
+        BYTE storage[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+    } account;
+    DWORD length, rc;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        return GetLastError();
+    if (!GetTokenInformation(token, TokenUser, &account, sizeof(account), &length))
+        rc = GetLastError();
+    else {
+        rc = own_test_directory(L"repo", account.token_user.User.Sid);
+        if (rc == ERROR_SUCCESS)
+            rc = own_test_directory(L"repo\\.git", account.token_user.User.Sid);
+    }
+    CloseHandle(token);
+    return rc;
+}
+
 static DWORD allow_fixture_read(wchar_t *root, PSID sid)
 {
     PACL original = NULL, combined = NULL;
@@ -146,13 +197,18 @@ int wmain(void)
         GetFileAttributesW(L"runtime\\mingw64\\bin\\git.exe") == INVALID_FILE_ATTRIBUTES ||
         GetFileAttributesW(L"runtime\\usr\\bin\\msys-pipe.exe") == INVALID_FILE_ATTRIBUTES)
         return 1;
+    DWORD rc = prepare_test_owner();
+    if (rc != ERROR_SUCCESS) {
+        fwprintf(stderr, L"Cannot establish ownership of the test repository (%lu)\n", rc);
+        return 1;
+    }
     swprintf(name, 64, L"GitSmoke.%lu.%llu", GetCurrentProcessId(), GetTickCount64());
     hr = CreateAppContainerProfile(name, name, L"Temporary Git smoke test", NULL, 0, &sid);
     if (FAILED(hr)) {
         fwprintf(stderr, L"Cannot create temporary AppContainer (0x%lx)\n", (DWORD)hr);
         return 1;
     }
-    DWORD rc = allow_fixture_read(root, sid);
+    rc = allow_fixture_read(root, sid);
     if (rc != ERROR_SUCCESS)
         fwprintf(stderr, L"Cannot grant fixture access (%lu)\n", rc);
     else {
