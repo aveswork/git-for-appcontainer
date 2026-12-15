@@ -1,0 +1,90 @@
+name: Prepare release draft
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful Build and test run ID with retained files
+        type: string
+        required: true
+      tag:
+        description: New release tag
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: draft-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # This job neither checks out a repository nor runs anything from the build.
+      - name: Verify a successful build and create a draft with its five files
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          import hashlib, json, os, re, subprocess, tempfile
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run = os.environ["BUILD_RUN"]
+          tag = os.environ["TAG"]
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def api(path, *options):
+              return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}", *options]))
+
+          require(re.fullmatch(r"[1-9][0-9]*", run), "Expected a numeric run ID")
+          require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", tag), "Invalid tag")
+          subprocess.run(["git", "check-ref-format", "refs/tags/" + tag], check=True)
+          build = api(f"actions/runs/{run}")
+          sha = build["head_sha"]
+          require(str(build["id"]) == run and build["event"] == "workflow_dispatch"
+                  and build["status"] == "completed"
+                  and build["conclusion"] == "success" and build["head_branch"] == "main"
+                  and build["head_repository"]["full_name"] == repo
+                  and build["path"] == ".github/workflows/build.yml"
+                  and re.fullmatch("[0-9a-f]{40}", sha), "Expected a successful main build")
+          refs = api(f"git/matching-refs/tags/{tag}")
+          require(all(ref["ref"] != "refs/tags/" + tag for ref in refs), "Tag already exists")
+          pages = api("releases?per_page=100", "--paginate", "--slurp")
+          require(all(r["tag_name"] != tag for page in pages for r in page), "Release already exists")
+          artifacts = api(f"actions/runs/{run}/artifacts")
+          require(artifacts["total_count"] == 1, "Expected one retained build")
+          artifact = artifacts["artifacts"][0]
+          name = artifact["name"]
+          require(not artifact["expired"] and artifact["workflow_run"]["id"] == build["id"]
+                  and artifact["workflow_run"]["head_sha"] == sha
+                  and re.fullmatch("git-appcontainer-windows-x64-(locked|candidate|latest)", name),
+                  "Unexpected or expired artifact")
+
+          files = ["git-appcontainer-windows-x64.zip", "manifest.json", "sources.lock.json", "sources.zip"]
+          with tempfile.TemporaryDirectory() as folder:
+              subprocess.run(["gh", "run", "download", run, "--repo", repo, "--name", name,
+                              "--dir", folder], check=True)
+              entries = list(Path(folder).rglob("*"))
+              require(all(not p.is_symlink() for p in entries), "Unexpected link")
+              items = [p for p in entries if not p.is_dir()]
+              require(sorted(p.name for p in items) == ["SHA256SUMS", *files]
+                      and len({p.parent for p in items}) == 1
+                      and all(p.is_file() for p in items), "Unexpected artifact contents")
+              root = items[0].parent
+              checks = "".join(f"{hashlib.sha256((root / f).read_bytes()).hexdigest()}  {f}\n" for f in files)
+              require((root / "SHA256SUMS").read_bytes() == checks.encode(), "Digest mismatch")
+              url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{run}"
+              notes = f"Built from {sha}. [Build and test]({url})\n\nSHA-256\n\n```\n{checks}```"
+              subprocess.run(["gh", "release", "create", tag, "--draft", "--repo", repo,
+                              "--target", sha, "--title", tag, "--notes", notes,
+                              *[str(root / f) for f in [*files, "SHA256SUMS"]]], check=True)

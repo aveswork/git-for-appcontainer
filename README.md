@@ -8,16 +8,19 @@ one of these sources. This repository keeps their revisions and patches together
 
 The output includes the Git programs, the MSYS2 runtime DLL, curl and the
 corresponding helper libraries. Bring a compatible Windows shell distribution
-and your own launcher. This project does not install Git system-wide, supply
+and your own launcher. The build does not install Git system-wide, supply
 a complete PortableGit tree, sign binaries or publish a release.
 
 ## Build with GitHub Actions
 
 Open **Actions → Build and test → Run workflow**. Select a source track and
-enable **Retain the tested overlay and source archives** if you need the files.
+enable **Share tested files with repository readers for 14 days** to retain the files.
 The job uses a fresh GitHub-hosted Windows runner. It has read-only repository
 access and needs no custom secrets. Download the artifact from the run page
 within 14 days. Without retention the job only reports the test results and hashes.
+In this public repository, signed-in users with read access can
+[download retained artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+Review the distribution terms before enabling retention.
 
 | Track | Local command | Input |
 | --- | --- | --- |
@@ -102,7 +105,22 @@ before distributing binaries. The source bundle contains the three upstream
 source archives. It does not include the SDK or the source of every prebuilt
 SDK dependency. See [third-party notices](THIRD_PARTY.md).
 
-### Prepare a draft
+### Prepare a draft in GitHub Actions
+
+1. Run **Build and test** on `main` with retention enabled. Review the
+   result, its resolved versions and the notices. Copy the numeric run ID
+   at the end of the run URL.
+2. Open [Prepare release draft](https://github.com/aveswork/git-for-appcontainer/actions/workflows/draft.yml)
+   and choose **Run workflow** on `main`. Enter the run ID and a new tag.
+3. Review the draft under **Releases**. It includes the five files, the build
+   commit, a link to the run and the SHA-256 digests. Publication is manual.
+
+Only this separate, manually started job has release write access. It checks
+the source run, tag, file list and checksums. It does not clone a repository,
+execute the downloaded programs or rebuild them. Creating a draft does not
+make an already retained Actions artifact private.
+
+### Prepare a draft with the GitHub CLI
 
 After reviewing the build, download and extract the workflow artifact. Run
 these commands from the directory containing the five files, using the

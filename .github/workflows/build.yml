@@ -12,7 +12,7 @@ on:
           - candidate
           - latest
       upload:
-        description: Retain the tested overlay and source archives for 14 days
+        description: Share tested files with repository readers for 14 days
         type: boolean
         default: false
 permissions:
