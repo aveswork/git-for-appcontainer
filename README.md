@@ -11,6 +11,8 @@ corresponding helper libraries. Bring a compatible Windows shell distribution
 and your own launcher. The build does not install Git system-wide, supply
 a complete PortableGit tree, sign binaries or publish a release.
 
+Current version: 2.56.1
+
 ## Build with GitHub Actions
 
 Open **Actions → Build and test → Run workflow**. The default, `latest`,
