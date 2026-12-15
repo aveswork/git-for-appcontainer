@@ -11,6 +11,7 @@ from unittest.mock import patch
 import zipfile
 
 from tools.distribution import assemble, check_build_paths, make_zip, tree
+from tools.libraries import validate_index
 from tools.sources import ROOT, digest, fetch_archive, load_lock, newest, write_json
 from tools.windows import check_plan, inventory
 
@@ -32,6 +33,20 @@ class SourceChecks(unittest.TestCase):
             write_json(file, edited)
             with self.assertRaises(ValueError):
                 load_lock(file)
+
+    def test_sdk_source_index_cannot_drop_a_library_or_signature(self):
+        sdk = load_lock(ROOT / "sources.next.json")["sdk"]
+        index = validate_index(sdk)
+        with self.assertRaises(ValueError):
+            validate_index("a" * 40)
+        for suffix in (".src.tar.zst.sig", "/PKGBUILD"):
+            incomplete = copy.deepcopy(index)
+            incomplete["archives"] = [item for item in index["archives"]
+                                      if not item["path"].endswith(suffix)]
+            file = self.temp / "index.json"
+            write_json(file, incomplete)
+            with patch("tools.libraries.INDEX", file), self.assertRaises(ValueError):
+                validate_index(sdk)
 
     def test_rejects_corruption_even_on_a_cache_hit(self):
         path = self.temp / "curl.tar.xz"

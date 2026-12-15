@@ -1,0 +1,221 @@
+{
+  "sdk": "9065dcb72644c43a1c48e6750da0465c6b834260",
+  "packages": {
+    "mingw-w64-ucrt-x86_64-brotli": "1.2.0-1",
+    "mingw-w64-ucrt-x86_64-ca-certificates": "20260816-1",
+    "mingw-w64-ucrt-x86_64-expat": "2.8.5-1",
+    "mingw-w64-ucrt-x86_64-gettext-runtime": "1.0-1",
+    "mingw-w64-ucrt-x86_64-libiconv": "1.19-1",
+    "mingw-w64-ucrt-x86_64-libidn2": "2.3.8-4",
+    "mingw-w64-ucrt-x86_64-libpsl": "0.21.5-3",
+    "mingw-w64-ucrt-x86_64-libssh2-wincng": "1.11.1-2",
+    "mingw-w64-ucrt-x86_64-libunistring": "1.4.2-1",
+    "mingw-w64-ucrt-x86_64-nghttp2": "1.70.0-1",
+    "mingw-w64-ucrt-x86_64-openssl": "3.5.8-1",
+    "mingw-w64-ucrt-x86_64-pcre2": "10.48-3",
+    "mingw-w64-ucrt-x86_64-zlib": "1.3.2-2",
+    "mingw-w64-ucrt-x86_64-zstd": "1.5.7-2"
+  },
+  "archives": [
+    {
+      "path": "openssl/0001-support-aarch64.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0001-support-aarch64.patch",
+      "sha256": "8503b2d481e8392a67152d529cfbb01cc9b9c4a8d7a529b202f3a1a385058c34"
+    },
+    {
+      "path": "openssl/0002-relocation.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0002-relocation.patch",
+      "sha256": "e64661d67c47c1f8b5a409a230fd5a7a97c5b9070ceeefdc469788cf85068c36"
+    },
+    {
+      "path": "openssl/0003-test_rand-use-the-better-chomp.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0003-test_rand-use-the-better-chomp.patch",
+      "sha256": "49f3855724820b3a543fe48ddd3fe3a3ad4a6e425e43934d46cce745a2b087d9"
+    },
+    {
+      "path": "openssl/0004-mingw32-broken-test.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0004-mingw32-broken-test.patch",
+      "sha256": "d226be89fdd2d9b576d6e6167858973ca2c6f4c9f606e7685e4451483a7ee5e0"
+    },
+    {
+      "path": "openssl/0005-Fix-Text-comparison.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0005-Fix-Text-comparison.patch",
+      "sha256": "7b536140d138d2af264ac23f3f9d2fae4c8226854c8b6a02b724b34c523ac5cb"
+    },
+    {
+      "path": "openssl/0006-Mangle-Absolute-path.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0006-Mangle-Absolute-path.patch",
+      "sha256": "2785fc1ee7c908c8a9b0b5e18371ce1baf75f5684877bf388004b74009e6ecb6"
+    },
+    {
+      "path": "openssl/0007-Fix-OS-detection.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0007-Fix-OS-detection.patch",
+      "sha256": "9a5c55ae51a8411034339ff9fc028cfb11337511957554b1681c1163160d82c8"
+    },
+    {
+      "path": "openssl/0008-Define-SIO_UDP_NETRESET-if-necessary.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0008-Define-SIO_UDP_NETRESET-if-necessary.patch",
+      "sha256": "32a166a50fe916fb872be441bf7db1f56d67222b7b38ccfe5da394802f79eeac"
+    },
+    {
+      "path": "openssl/0009-Also-treat-Cygwin-Perl-like-MSYS-Perl-in-test-skip-g.patch",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/0009-Also-treat-Cygwin-Perl-like-MSYS-Perl-in-test-skip-g.patch",
+      "sha256": "4f7c427058e5edc533c5c653ef5189e2b38998f4fb2e300f5db2675ed4bef5fb"
+    },
+    {
+      "path": "openssl/PKGBUILD",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/PKGBUILD",
+      "sha256": "467f33e20c3dbf590a0471dbd6297c78787a91d731d580e0c2dc5f3a7e36d567"
+    },
+    {
+      "path": "openssl/pathtools.c",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/pathtools.c",
+      "sha256": "ebf471173f5ee9c4416c10a78760cea8afaf1a4a6e653977321e8547ce7bf3c0"
+    },
+    {
+      "path": "openssl/pathtools.h",
+      "url": "https://raw.githubusercontent.com/git-for-windows/MINGW-packages/c596de5f158b89ea15eb0f63953df52c4bfd5489/mingw-w64-openssl/pathtools.h",
+      "sha256": "1585ef1b61cf53a2ca27049c11d49e0834683dfda798f03547761375df482a90"
+    },
+    {
+      "path": "openssl/openssl-3.5.8.tar.gz",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz",
+      "sha256": "a8f84a39918ec6415ce765d9b429d313ba97b8143169c172e734b9514464f5b2"
+    },
+    {
+      "path": "openssl/openssl-3.5.8.tar.gz.asc",
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz.asc",
+      "sha256": "f4bfa84a290dfd5ad102a54ebc0f93f9b35359cb36c383769b5c7bc6034f1f65"
+    },
+    {
+      "path": "msys2/mingw-w64-brotli-1.2.0-1.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-brotli-1.2.0-1.src.tar.zst",
+      "sha256": "2f0f93875aac21990d20f1eaf0ad8b970eb6f186c663c77ae47aaaf9e5711fcf"
+    },
+    {
+      "path": "msys2/mingw-w64-brotli-1.2.0-1.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-brotli-1.2.0-1.src.tar.zst.sig",
+      "sha256": "c4f4dd577c468ccc949f5087d99f02c453ad08007d6c8a84eb355ae140043b54"
+    },
+    {
+      "path": "msys2/mingw-w64-ca-certificates-20260816-1.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-ca-certificates-20260816-1.src.tar.zst",
+      "sha256": "b383044865046a1e8e6f8101d25f7d276ca5080a6673c2541bc48886aebcd8a1"
+    },
+    {
+      "path": "msys2/mingw-w64-ca-certificates-20260816-1.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-ca-certificates-20260816-1.src.tar.zst.sig",
+      "sha256": "9a693dbe6079c378301d77589b441d67f48c0ba4477d3ac8d20fddc94b4403ab"
+    },
+    {
+      "path": "msys2/mingw-w64-expat-2.8.5-1.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-expat-2.8.5-1.src.tar.zst",
+      "sha256": "40a9ee9744ab828e205c409979f1bde553e8a6c20bd3d956a235d0e925ffaaba"
+    },
+    {
+      "path": "msys2/mingw-w64-expat-2.8.5-1.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-expat-2.8.5-1.src.tar.zst.sig",
+      "sha256": "2ca49f264a7019e026d676fc4c4a6454da6d7352202143e308acfdf57ee930ab"
+    },
+    {
+      "path": "msys2/mingw-w64-gettext-1.0-1.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-gettext-1.0-1.src.tar.zst",
+      "sha256": "cca0d0c8f60353faccc5ad40405240014e4a7ccc8b1c6ca9f4626aef3097d26e"
+    },
+    {
+      "path": "msys2/mingw-w64-gettext-1.0-1.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-gettext-1.0-1.src.tar.zst.sig",
+      "sha256": "daaa76ab77b852c1d62de5ab2338b026a5281e6d208a5f83e963f19c504baf95"
+    },
+    {
+      "path": "msys2/mingw-w64-libiconv-1.19-1.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libiconv-1.19-1.src.tar.zst",
+      "sha256": "74428280c17094da5b702c29b2e1a0abae59556ea5dfdd65705cc8ccc1e000fb"
+    },
+    {
+      "path": "msys2/mingw-w64-libiconv-1.19-1.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libiconv-1.19-1.src.tar.zst.sig",
+      "sha256": "d99f265bd4e51d7e86267258d3d0101a72d901d8c2b8c4f2f59cf845656dbe62"
+    },
+    {
+      "path": "msys2/mingw-w64-libidn2-2.3.8-4.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libidn2-2.3.8-4.src.tar.zst",
+      "sha256": "cd83e8514fbeb6a4499299b88691b9b9ecc3114cca1e2be4f6c54aab6ae9ddd0"
+    },
+    {
+      "path": "msys2/mingw-w64-libidn2-2.3.8-4.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libidn2-2.3.8-4.src.tar.zst.sig",
+      "sha256": "8d4be639ec1e269071788b2cfbb2a33355680be3db7c1c4859774ddea37c2f06"
+    },
+    {
+      "path": "msys2/mingw-w64-libpsl-0.21.5-3.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libpsl-0.21.5-3.src.tar.zst",
+      "sha256": "102b4ab4c60322162e808c5c81f545438c346c659e8fb63e0851066f07a0e76b"
+    },
+    {
+      "path": "msys2/mingw-w64-libpsl-0.21.5-3.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libpsl-0.21.5-3.src.tar.zst.sig",
+      "sha256": "8fb8339621386210c1b1cc75afa0745bebcfdf99abf1313490d85534da001702"
+    },
+    {
+      "path": "msys2/mingw-w64-libssh2-1.11.1-2.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libssh2-1.11.1-2.src.tar.zst",
+      "sha256": "bb78f8354441190221ece18a96c09f631fe02648f5dd7d1e247ae8d00a9fea5f"
+    },
+    {
+      "path": "msys2/mingw-w64-libssh2-1.11.1-2.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libssh2-1.11.1-2.src.tar.zst.sig",
+      "sha256": "6287690596a299a20c3b172cc9dca44fb47a885cebbf94d323e98736ee1634d1"
+    },
+    {
+      "path": "msys2/mingw-w64-libunistring-1.4.2-1.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libunistring-1.4.2-1.src.tar.zst",
+      "sha256": "a5bafb360d5c13c5c52ef071d5a8288ce2345346b902f20ed6e9322766ec60eb"
+    },
+    {
+      "path": "msys2/mingw-w64-libunistring-1.4.2-1.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-libunistring-1.4.2-1.src.tar.zst.sig",
+      "sha256": "3e7cf2c316480c3a5d137294b0f841af61c7647f719cff885e7f90cb012d93ef"
+    },
+    {
+      "path": "msys2/mingw-w64-nghttp2-1.70.0-1.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-nghttp2-1.70.0-1.src.tar.zst",
+      "sha256": "a2159c7fc94daa3dd052919bcb927db5736bbaa99c3753345e0523fcb7c9f384"
+    },
+    {
+      "path": "msys2/mingw-w64-nghttp2-1.70.0-1.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-nghttp2-1.70.0-1.src.tar.zst.sig",
+      "sha256": "fdad5eff30372f08c58c5f3dde49c6dffc880ba2a99ea991d8adc1a205967ca5"
+    },
+    {
+      "path": "msys2/mingw-w64-pcre2-10.48-3.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-pcre2-10.48-3.src.tar.zst",
+      "sha256": "2d97640064e42c2d800580dc2e622487b6a2d980722380cdab5f5f71d311f39a"
+    },
+    {
+      "path": "msys2/mingw-w64-pcre2-10.48-3.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-pcre2-10.48-3.src.tar.zst.sig",
+      "sha256": "fb76fe730cbe2917230ab724493dc2fa70c4aeae783a8a52320b594e8fc48187"
+    },
+    {
+      "path": "msys2/mingw-w64-zlib-1.3.2-2.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-zlib-1.3.2-2.src.tar.zst",
+      "sha256": "eef69dea52357e01b272d6fd6dc4d7c0773f71260cb7bcde6047c8c383518db3"
+    },
+    {
+      "path": "msys2/mingw-w64-zlib-1.3.2-2.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-zlib-1.3.2-2.src.tar.zst.sig",
+      "sha256": "4f6f43e9c860a7de50ca8fd92b931dff152581dad6da92581f35f0a35b891af1"
+    },
+    {
+      "path": "msys2/mingw-w64-zstd-1.5.7-2.src.tar.zst",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-zstd-1.5.7-2.src.tar.zst",
+      "sha256": "306797282df799e95d550e6d0bb4b0a7b848027b8e13893a24236e060837c217"
+    },
+    {
+      "path": "msys2/mingw-w64-zstd-1.5.7-2.src.tar.zst.sig",
+      "url": "https://repo.msys2.org/mingw/sources/mingw-w64-zstd-1.5.7-2.src.tar.zst.sig",
+      "sha256": "aa19abc03ee473ece3f782d5207015e81a9e5203a05d61618ca3439749511ccd"
+    }
+  ]
+}

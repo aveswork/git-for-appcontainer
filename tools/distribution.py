@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import zipfile
 
+from .libraries import library_sources
 from .sources import ROOT, digest, require, write_json
 from .windows import git_version
 
@@ -12,6 +13,7 @@ NOTICES = ("LICENSE", "THIRD_PARTY.md", "LICENSES/git-COPYING", "LICENSES/curl-C
            "LICENSES/msys2-COPYING", "LICENSES/msys2-COPYING.LIB", "LICENSES/msys2-CYGWIN_LICENSE")
 BUILD_FILES = ("build.py", "README.md", "recipes/build-packages.txt", "recipes/build.sh",
                "recipes/git/build.sh", "recipes/curl/build.sh", "recipes/msys2/build.sh",
+               "tools/release.py", "tools/libraries.py", "recipes/library-sources.json",
                "tools/distribution.py", "tools/sources.py", "tools/verify.py", "tools/windows.py",
                "tests/appcontainer.c", "tests/msys-pipe.c", "tests/test_sources.py")
 CURL_FILES = ("curl.exe", "libcurl-4.dll", "libcurl-openssl-4.dll",
@@ -125,6 +127,7 @@ def package(runtime, lock, sources, output):
             require(digest(ROOT / rel) == patch["sha256"], "Patch changed during build")
             ingredients[rel] = ROOT / rel
     make_zip(output / "sources.zip", ingredients)
+    make_zip(output / "library-sources.zip", library_sources(runtime, lock["sdk"]))
     index = "".join(f"{digest(file)}  {file.name}\n" for file in sorted(output.iterdir()))
     (output / "SHA256SUMS").write_bytes(index.encode())
-    print(f"Verified {len(files)} files and both archives", flush=True)
+    print(f"Verified {len(files)} files and three archives", flush=True)

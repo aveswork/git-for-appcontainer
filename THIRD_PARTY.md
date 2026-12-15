@@ -17,3 +17,19 @@ upstream programs, their patches, third-party libraries or bundled data.
   copies SDK license files to `mingw64/share/licenses`. Consult the per-file
   notices in the upstream source trees and the package inventory when
   preparing a redistribution.
+
+## Corresponding source material
+
+Distribute `sources.zip` and `library-sources.zip` with the overlay. The former
+includes the upstream Git, MSYS2 runtime and curl sources, patch series and
+build scripts. The latter contains the SDK library inputs listed in
+[the source index](recipes/library-sources.json). It includes the signed MSYS2
+source packages and the OpenSSL sources with the Git for Windows packaging
+recipe. The index pins each file by URL and SHA-256. Check the SDK package
+versions in `recipes/build-packages.txt` before updating it.
+
+Use the appropriate PKGBUILD from the corresponding source package to
+rebuild a library for UCRT64. The overlay uses dynamic libraries. Its
+`mingw64/share/licenses/aves-git/dependencies.tsv` maps SDK library files to
+package versions. The root certificate bundle comes from the SDK's
+ca-certificates package.

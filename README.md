@@ -11,6 +11,11 @@ corresponding helper libraries. Bring a compatible Windows shell distribution
 and your own launcher. The build does not install Git system-wide, supply
 a complete PortableGit tree, sign binaries or publish a release.
 
+The overlay uses the `mingw64/` layout. We tested its launchers with the x64
+PortableGit 2.51.2 base (`v2.51.2.windows.1`). A distribution whose launchers
+select `ucrt64/bin/git.exe` would continue to run its original Git. Check the
+wrapper version and helper paths after installing an overlay.
+
 ## Build with GitHub Actions
 
 Open **Actions → Build and test → Run workflow**. The default, `latest`,
@@ -107,12 +112,12 @@ Each successful build writes a new directory under `dist`.
 | `manifest.json` | Version, input identities and per-file SHA-256 digests |
 | `sources.lock.json` | Exact inputs resolved for this build |
 | `sources.zip` | Upstream Git, MSYS2 and curl archives, patches, recipes, tools and notices |
-| `SHA256SUMS` | Digests of the other four files |
+| `library-sources.zip` | Versioned SDK library source packages, signatures and build recipes |
+| `SHA256SUMS` | Digests of the other five files |
 
 Review the candidate, keep the source bundle and inspect the dependency notices
-before distributing binaries. The source bundle contains the three upstream
-source archives. It does not include the SDK or the source of every prebuilt
-SDK dependency. See [third-party notices](THIRD_PARTY.md).
+before distributing binaries. Keep both source bundles with the binary overlay. The SDK itself is a build
+tool and is fetched separately. See [third-party notices](THIRD_PARTY.md).
 
 ### Prepare a draft in GitHub Actions
 
@@ -121,7 +126,7 @@ SDK dependency. See [third-party notices](THIRD_PARTY.md).
    at the end of the run URL.
 2. Open [Prepare release draft](https://github.com/aveswork/git-for-appcontainer/actions/workflows/draft.yml)
    and choose **Run workflow** on `main`. Enter the run ID and a new tag.
-3. Review the draft under **Releases**. It includes the five files, the build
+3. Review the draft under **Releases**. It includes the six files, the build
    commit, a link to the run and the SHA-256 digests. Publication is manual.
 
 Only this separate, manually started job has release write access. It checks
@@ -132,7 +137,7 @@ make an already retained Actions artifact private.
 ### Prepare a draft with the GitHub CLI
 
 After reviewing the build, download and extract the workflow artifact. Run
-these commands from the directory containing the five files, using the
+these commands from the directory containing the six files, using the
 full commit ID from the successful run and a new tag of your choice.
 
 ```powershell
@@ -140,7 +145,7 @@ $commit = Read-Host 'Commit ID from the successful workflow run'
 $tag = Read-Host 'New release tag'
 if ($tag -notmatch '^[a-z0-9][a-z0-9.-]+$') { throw 'Use a simple version tag' }
 if ($commit -notmatch '^[a-f0-9]{40}$') { throw 'Expected a full commit ID' }
-$files = 'git-appcontainer-windows-x64.zip', 'sources.zip', 'manifest.json', 'sources.lock.json'
+$files = 'git-appcontainer-windows-x64.zip', 'library-sources.zip', 'sources.zip', 'manifest.json', 'sources.lock.json'
 $checks = Get-Content -LiteralPath SHA256SUMS
 foreach ($file in $files) {
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()

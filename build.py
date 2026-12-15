@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 from tools.distribution import assemble, check_build_paths, package
+from tools.release import prepare_transport
 from tools.sources import ROOT, WORK, load_lock, newest, prepare_inputs, write_json
 from tools.verify import check_runtime
 from tools.windows import compile_component, prepare_sdk
@@ -38,6 +39,7 @@ def main():
         for component in ("msys2", "git", "curl"):
             parts[component] = compile_component(
                 component, lock, sources[component], sdk, root / component)
+        prepare_transport(parts["curl"], sdk)
         runtime = root / "runtime"
         assemble(parts, runtime)
         check_build_paths(runtime, [sdk, WORK])

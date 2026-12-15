@@ -25,7 +25,7 @@ jobs:
       contents: write
     steps:
       # This job neither checks out a repository nor runs anything from the build.
-      - name: Verify a successful build and create a draft with its five files
+      - name: Verify a successful build and create a draft with its six files
         shell: python
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,7 +70,8 @@ jobs:
                   and re.fullmatch("git-appcontainer-windows-x64-(locked|candidate|latest)", name),
                   "Unexpected or expired artifact")
 
-          files = ["git-appcontainer-windows-x64.zip", "manifest.json", "sources.lock.json", "sources.zip"]
+          files = ["git-appcontainer-windows-x64.zip", "library-sources.zip", "manifest.json",
+                   "sources.lock.json", "sources.zip"]
           with tempfile.TemporaryDirectory() as folder:
               subprocess.run(["gh", "run", "download", run, "--repo", repo, "--name", name,
                               "--dir", folder], check=True)
