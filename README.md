@@ -28,6 +28,11 @@ Review the distribution terms before enabling retention.
 | Candidate | `python build.py --next` | Pinned upgrade in [sources.next.json](sources.next.json) |
 | Latest | `python build.py --latest` | New upstream revisions with the candidate patch series |
 
+Both pinned builds use the same MSYS2 runtime commit. It includes upstream
+support for running forked processes with the address layout Windows enforces
+in an AppContainer. The older Git and curl versions remain available in the
+locked build. The SDK's own host runtime is independent of the DLL being built.
+
 Latest resolves stable Git for Windows and curl releases plus the current
 `main` commit from the Git for Windows MSYS2 runtime fork. That last input
 is a development revision. The SDK stays pinned. A patch conflict, unexpected

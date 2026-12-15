@@ -17,20 +17,12 @@
     ]
   },
   "msys2": {
-    "commit": "270ba2980700e6e2a0813944d506eecea0f86402",
-    "archive": "fe5941a2333bc3d333c371f268b20b6cedd5a6f2faa9cab02ee6e4a9f88e0a79",
+    "commit": "3ea636aaa3f77c1abebd76ba2c28f529f4637169",
+    "archive": "155131ce77d7a0c463971e729139096d1d08c46f8254f8863b800fbae830c292",
     "patches": [
       {
-        "path": "patches/0001-appcontainer-bootstrap.patch",
-        "sha256": "2d776c7abd77994838a2b19038dcb40fba78ca6fa6e840620322cf2d0f234256"
-      },
-      {
-        "path": "patches/0002-private-pipe-dacl.patch",
-        "sha256": "0323296f13464e893b24b69efa974d36dd61b7354d7863e547b237579569507e"
-      },
-      {
-        "path": "patches/0003-write-restricted-objects.patch",
-        "sha256": "da99f9aacc6488dbe33ce2aed65e3767b339c7a9efb2d2e7bd48d87580ccb2ba"
+        "path": "current/0001-appcontainer.patch",
+        "sha256": "ce0f07f14d4d5ada9a1dec66769295f136898f82fffda9ad289deeb13a3e717b"
       }
     ]
   },
