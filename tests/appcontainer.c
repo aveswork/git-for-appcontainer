@@ -39,7 +39,9 @@ static DWORD own_test_directory(wchar_t *path, PSID user)
     return rc;
 }
 
-static DWORD prepare_test_owner(void)
+static DWORD allow_fixture_read(wchar_t *root, PSID sid);
+
+static DWORD prepare_test_access(wchar_t *root)
 {
     HANDLE token = NULL;
     union {
@@ -55,6 +57,11 @@ static DWORD prepare_test_owner(void)
         rc = own_test_directory(L"repo", account.token_user.User.Sid);
         if (rc == ERROR_SUCCESS)
             rc = own_test_directory(L"repo\\.git", account.token_user.User.Sid);
+        /* A runner can inherit access through Administrators only. Grant read
+           and execute on this temporary tree to the actual account as well as
+           to the package SID. Neither grant conveys write access. */
+        if (rc == ERROR_SUCCESS)
+            rc = allow_fixture_read(root, account.token_user.User.Sid);
     }
     CloseHandle(token);
     return rc;
@@ -197,9 +204,9 @@ int wmain(void)
         GetFileAttributesW(L"runtime\\mingw64\\bin\\git.exe") == INVALID_FILE_ATTRIBUTES ||
         GetFileAttributesW(L"runtime\\usr\\bin\\msys-pipe.exe") == INVALID_FILE_ATTRIBUTES)
         return 1;
-    DWORD rc = prepare_test_owner();
+    DWORD rc = prepare_test_access(root);
     if (rc != ERROR_SUCCESS) {
-        fwprintf(stderr, L"Cannot establish ownership of the test repository (%lu)\n", rc);
+        fwprintf(stderr, L"Cannot prepare access to the test repository (%lu)\n", rc);
         return 1;
     }
     swprintf(name, 64, L"GitSmoke.%lu.%llu", GetCurrentProcessId(), GetTickCount64());

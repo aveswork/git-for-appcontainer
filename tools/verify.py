@@ -6,12 +6,16 @@ import shutil
 import subprocess
 import tempfile
 
-from .sources import ROOT, WORK, require
+from .sources import ROOT, require
 from .windows import bash, git_version, msys_path
 
 
 def check_runtime(root, sdk, lock):
-    with tempfile.TemporaryDirectory(prefix="smoke-", dir=WORK) as temp:
+    # A hosted checkout may inherit access through a group unavailable to the
+    # container. The runner's local temp folder is on its profile drive.
+    # Only the disposable fixture receives new read and execute permissions.
+    temp_root = Path(os.environ["LOCALAPPDATA"]) / "Temp"
+    with tempfile.TemporaryDirectory(prefix="git-smoke-", dir=temp_root) as temp:
         fixture = Path(temp)
         repo = fixture / "repo"
         repo.mkdir()

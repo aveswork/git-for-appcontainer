@@ -4,6 +4,10 @@ export MSYSTEM=UCRT64
 export PKG_CONFIG_PATH=/ucrt64/lib/pkgconfig
 export CC=gcc
 export CFLAGS='-O3 -g0 -DNDEBUG -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00'
+# Older curl releases pass __FILE__ to OpenSSL. MinGW can see either the
+# native path or an MSYS path, depending on how make invokes the compiler.
+export MSYS2_ARG_CONV_EXCL='-ffile-prefix-map='
+export CFLAGS="$CFLAGS -ffile-prefix-map=$(cygpath -am "$out")=./curl -ffile-prefix-map=$out=./curl"
 export CPPFLAGS=-I/ucrt64/include
 export LDFLAGS='-L/ucrt64/lib -Wl,--no-insert-timestamp'
 mkdir "$out/build"

@@ -81,7 +81,9 @@ A Bash pipeline and a shell invocation of Git must also produce the expected
 text without network capabilities. The fixture and temporary profile are
 removed after the test. If Windows assigns the new test repository to the
 Administrators group, the harness sets the owner of the temporary worktree and
-its `.git` directory to the runner account. Git's ownership checks stay enabled.
+its `.git` directory to the runner account. Only the temporary fixture gets
+read and execute permissions for the account and package identities.
+Git's ownership checks stay enabled.
 
 The Git patches handle path resolution and valid inherited standard handles.
 The runtime patches cover shared objects, private pipes and restricted identities.
